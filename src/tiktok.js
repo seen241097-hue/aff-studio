@@ -14,13 +14,24 @@ class TikTokError extends Error {
 
 // ---------- OAuth ----------
 
-function authorizeUrl(state) {
+// PKCE cho ứng dụng Desktop: code_challenge = SHA256(code_verifier) dạng hex (theo tài liệu TikTok Login Kit Desktop)
+function newVerifier() {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+  const bytes = require('crypto').randomBytes(64);
+  return [...bytes].map((b) => chars[b % chars.length]).join('');
+}
+
+function authorizeUrl(state, verifier) {
   const u = new URL(cfg.authUrl);
   u.searchParams.set('client_key', cfg.clientKey);
   u.searchParams.set('scope', cfg.scopes);
   u.searchParams.set('response_type', 'code');
   u.searchParams.set('redirect_uri', cfg.redirectUri);
   u.searchParams.set('state', state);
+  if (verifier) {
+    u.searchParams.set('code_challenge', require('crypto').createHash('sha256').update(verifier).digest('hex'));
+    u.searchParams.set('code_challenge_method', 'S256');
+  }
   return u.toString();
 }
 
@@ -38,8 +49,10 @@ async function tokenRequest(params) {
   return json; // access_token, expires_in, open_id, refresh_token, refresh_expires_in, scope
 }
 
-function exchangeCode(code) {
-  return tokenRequest({ code, grant_type: 'authorization_code', redirect_uri: cfg.redirectUri });
+function exchangeCode(code, verifier) {
+  const p = { code, grant_type: 'authorization_code', redirect_uri: cfg.redirectUri };
+  if (verifier) p.code_verifier = verifier;
+  return tokenRequest(p);
 }
 
 function saveTokens(accountId, t) {
@@ -210,6 +223,6 @@ const fetchStatus = (accountId, publishId) =>
   withToken(accountId, (t) => api(t, 'POST', '/v2/post/publish/status/fetch/', { publish_id: publishId }));
 
 module.exports = {
-  TikTokError, authorizeUrl, exchangeCode, saveTokens, userInfo, userInfoWithToken,
+  TikTokError, authorizeUrl, exchangeCode, newVerifier, saveTokens, userInfo, userInfoWithToken,
   creatorInfo, listVideos, publishVideo, fetchStatus, revoke, chunkPlan,
 };

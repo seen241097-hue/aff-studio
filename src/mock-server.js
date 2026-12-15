@@ -8,6 +8,7 @@ const rnd = () => crypto.randomBytes(8).toString('hex');
 const tokens = new Map();     // access_token -> open_id
 const refresh = new Map();    // refresh_token -> open_id
 const codes = new Map();      // code -> open_id
+const pkce = new Map();       // code -> code_challenge
 const uploads = new Map();    // upload id -> { open_id, size, received, publish_id, mode, title }
 const publishes = new Map();  // publish_id -> upload id
 const videos = new Map();     // open_id -> [video]
@@ -178,6 +179,7 @@ const server = http.createServer(async (req, res) => {
       avatar_url: '', follower_count: 1000 * userSeq + 523, likes_count: 20000 * userSeq, video_count: 12 });
     seedVideos(open_id);
     const code = 'code.' + rnd(); codes.set(code, open_id);
+    if (url.searchParams.get('code_challenge')) pkce.set(code, url.searchParams.get('code_challenge'));
     const back = new URL(url.searchParams.get('redirect_uri'));
     back.searchParams.set('code', code); back.searchParams.set('state', url.searchParams.get('state'));
     res.writeHead(302, { Location: back.toString() }); return res.end();
@@ -188,6 +190,10 @@ const server = http.createServer(async (req, res) => {
     if (f.get('grant_type') === 'authorization_code') {
       const open_id = codes.get(f.get('code'));
       if (!open_id) return json(res, 400, { error: 'invalid_grant', error_description: 'code sai' });
+      const ch = pkce.get(f.get('code'));
+      if (ch && crypto.createHash('sha256').update(f.get('code_verifier') || '').digest('hex') !== ch) {
+        return json(res, 400, { error: 'invalid_grant', error_description: 'code_verifier sai' });
+      }
       codes.delete(f.get('code'));
       return json(res, 200, issue(open_id));
     }

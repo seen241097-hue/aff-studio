@@ -199,4 +199,8 @@ CREATE TABLE IF NOT EXISTS sp_orders (
 CREATE INDEX IF NOT EXISTS idx_sp_orders_time ON sp_orders(purchase_time);
 `);
 
+// Bổ sung cột cho cơ sở dữ liệu cũ
+const cols = db.prepare('PRAGMA table_info(oauth_states)').all().map((c) => c.name);
+if (!cols.includes('verifier')) db.exec('ALTER TABLE oauth_states ADD COLUMN verifier TEXT');
+
 module.exports = db;

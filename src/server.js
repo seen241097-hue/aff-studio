@@ -106,17 +106,18 @@ app.get('/auth/tiktok', (req, res) => {
   }
   const state = randomToken(24);
   db.prepare('DELETE FROM oauth_states WHERE created_at < ?').run(Date.now() - 15 * 60e3);
-  db.prepare('INSERT INTO oauth_states (state, created_at) VALUES (?,?)').run(state, Date.now());
-  res.redirect(tt.authorizeUrl(state));
+  const verifier = tt.newVerifier();
+  db.prepare('INSERT INTO oauth_states (state, created_at, verifier) VALUES (?,?,?)').run(state, Date.now(), verifier);
+  res.redirect(tt.authorizeUrl(state, verifier));
 });
 
 app.get('/auth/tiktok/callback', async (req, res) => {
   const { code, state, error, error_description } = req.query;
-  const st = state && db.prepare('DELETE FROM oauth_states WHERE state=? RETURNING created_at').get(String(state));
+  const st = state && db.prepare('DELETE FROM oauth_states WHERE state=? RETURNING created_at, verifier').get(String(state));
   if (!st || Date.now() - st.created_at > 15 * 60e3) return res.redirect('/#accounts?err=' + encodeURIComponent('Phiên kết nối không hợp lệ, hãy thử lại'));
   if (error) return res.redirect('/#accounts?err=' + encodeURIComponent(error_description || error));
   try {
-    const t = await tt.exchangeCode(String(code));
+    const t = await tt.exchangeCode(String(code), st.verifier);
     const u = await tt.userInfoWithToken(t.access_token);
     const existing = db.prepare('SELECT id FROM accounts WHERE open_id=?').get(t.open_id);
     let id = existing?.id;
