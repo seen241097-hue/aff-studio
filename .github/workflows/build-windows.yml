@@ -38,7 +38,9 @@ jobs:
           }
           if (-not $ok) { throw 'AFF-Studio.exe không khởi động được' }
           $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-          Invoke-WebRequest -Uri http://localhost:3000/login -Method Post -Body @{password='doi-mat-khau-nay'} -WebSession $s -UseBasicParsing -MaximumRedirection 0 -ErrorAction SilentlyContinue | Out-Null
+          # đăng nhập trả về 302 (chuyển trang) – PowerShell 7 coi là lỗi nên bỏ qua
+          try { Invoke-WebRequest -Uri http://localhost:3000/login -Method Post -Body @{password='doi-mat-khau-nay'} -WebSession $s -UseBasicParsing -MaximumRedirection 0 -SkipHttpErrorCheck | Out-Null } catch {}
+          if (-not ($s.Cookies.GetCookies('http://localhost:3000') | Where-Object Name -eq 'aff_session')) { throw 'Đăng nhập thất bại' }
           $h = @{ 'X-AFF' = '1'; 'Content-Type' = 'application/json' }
           $acc = Invoke-RestMethod -Uri http://localhost:3000/api/sp/accounts -Method Post -Headers $h -Body '{"name":"CI","region":"vn","app_id":"1","secret":"demo"}' -WebSession $s
           if (-not $acc.ok) { throw 'Không thêm được tài khoản Shopee demo' }
