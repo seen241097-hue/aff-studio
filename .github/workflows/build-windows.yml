@@ -5,6 +5,11 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Phiên bản để đăng lên Releases (vd: v1.0.0). Để trống = chỉ build.'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -63,8 +68,14 @@ jobs:
           name: AFF-Studio-Windows
           path: AFF-Studio-Windows.zip
 
-      - name: Đăng lên Releases (khi gắn tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Đăng lên Releases
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.version != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.event.inputs.version || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: AFF Studio ${{ github.event.inputs.version || github.ref_name }}
+          body: |
+            Bản Windows: TikTok (đăng/lên lịch qua API chính thức) + Shopee Affiliate (tài khoản & link, nghiên cứu sản phẩm, Shopee Video, kết quả).
+            Tải **AFF-Studio-Windows.zip** bên dưới, giải nén, đọc HUONG-DAN.txt. Bấm thử ngay bằng Chay-thu-DEMO.bat.
           files: AFF-Studio-Windows.zip
