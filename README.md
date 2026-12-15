@@ -1,8 +1,13 @@
 # AFF Studio
 
-Phần mềm quản lý affiliate cho **TikTok** và **Shopee**, chạy trên Windows (file `AFF-Studio.exe`) hoặc trên máy chủ (Node.js).
+Phần mềm quản lý affiliate cho **TikTok** và **Shopee**. Là một ứng dụng Windows riêng (Electron), cũng chạy được như web trên máy chủ (Node.js).
 
-> **Tải bản Windows:** vào tab **Actions**, mở lần build mới nhất, tải `AFF-Studio-Windows`. Hoặc vào **Releases** nếu có bản phát hành.
+> **Tải bản Windows:** vào mục **Releases** và tải `AFF-Studio-Setup-x.y.z.exe` (bộ cài) hoặc `AFF-Studio-Portable-x.y.z.exe` (không cần cài).
+
+### Ứng dụng Windows
+- Cửa sổ riêng, giao diện tối/sáng, menu nhóm TikTok / Shopee, thanh trạng thái, trang Tổng quan và Cài đặt.
+- Mỗi tài khoản có **trình duyệt riêng** (phiên đăng nhập riêng) để bạn tự thao tác: gắn giỏ hàng, đăng Shopee Video…
+- Thu nhỏ xuống khay hệ thống để bài hẹn giờ vẫn được đăng khi đóng cửa sổ. Tự đăng nhập, dữ liệu lưu ở `%APPDATA%\AFF Studio`.
 
 ### Shopee Affiliate
 
@@ -140,20 +145,26 @@ src/db.js         Database SQLite tích hợp sẵn của Node (data/aff-studio.
 src/crypto.js     Mã hóa token, ký cookie đăng nhập
 public/           Giao diện (HTML/CSS/JS thuần, không cần build). shopee.js = các màn hình Shopee
 src/mock-tiktok.js  Máy chủ TikTok giả lập cho chế độ dùng thử
-tools/build-exe.js  Đóng gói thành AFF-Studio.exe
+electron/          Ứng dụng Windows (cửa sổ, khay hệ thống, trình duyệt từng tài khoản)
 ```
 
 **Sao lưu:** chép thư mục `data/` (database + video đã tải lên). Video đã đăng xong được tự xóa khỏi máy chủ sau 7 ngày.
 
-## 7. Đóng gói thành AFF-Studio.exe (Windows)
+## 7. Ứng dụng Windows (Electron)
 
 ```bash
 npm install
-npm run build:exe        # tạo dist/AFF-Studio.exe (~85 MB, đã chứa sẵn Node.js)
+npm run app          # mở ứng dụng
+npm run app:demo     # mở bản dùng thử với dữ liệu giả lập
+npm run dist         # đóng gói dist/AFF-Studio-Setup-x.y.z.exe và bản portable (chạy trên Windows)
 ```
 
-Lệnh build chạy được trên Windows, macOS hoặc Linux. Script tự tải `node.exe` trùng phiên bản Node đang dùng.
+`electron/main.js` khởi động máy chủ nội bộ, mở cửa sổ và tự đăng nhập bằng mã ngẫu nhiên. Nó còn lo biểu tượng dưới khay, trình duyệt riêng cho từng tài khoản (`persist:acc-…`) và chế độ `--smoke-test` dùng để kiểm tra tự động.
 
-Khi chạy, bản exe đọc cấu hình từ `cau-hinh.txt` nằm cạnh file exe (lần đầu sẽ tự tạo file này) và lưu dữ liệu vào thư mục `data/` bên cạnh. Bấm thử bằng lệnh `AFF-Studio.exe --demo`.
+GitHub Actions (`.github/workflows/build-windows.yml`) chạy trên máy Windows theo các bước:
+1. Chạy thử mã nguồn.
+2. Đóng gói.
+3. Chạy thử ứng dụng đã đóng gói.
+4. Đính kèm file vào lần build.
 
-GitHub Actions (`.github/workflows/build-windows.yml`) tự build `AFF-Studio.exe` trên máy Windows, chạy thử chế độ demo rồi đính kèm file zip vào lần build. Đẩy một tag dạng `v1.0.0` thì file zip được đăng lên Releases.
+Muốn phát hành, vào **Actions → Build AFF Studio (Windows) → Run workflow** và nhập phiên bản (ví dụ `v1.1.0`). File sẽ được đăng lên Releases.

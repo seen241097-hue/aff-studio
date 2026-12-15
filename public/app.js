@@ -68,13 +68,11 @@ async function loadAccounts() {
   state.config = c;
   state.accounts = a.accounts; state.groups = g.groups; state.dailyLimit = a.daily_limit;
   const used = a.accounts.reduce((s, x) => s + x.posts_24h, 0);
-  $('.side .quota').hidden = !a.accounts.length;
-  $('#quota').textContent = `${used} / ${a.accounts.length * a.daily_limit}`;
-  $('#quota-sub').textContent = `${a.daily_limit} bài/tài khoản/ngày`;
+
 }
 
 function route() {
-  const [tab, qs] = (location.hash.slice(1) || 'accounts').split('?');
+  const [tab, qs] = (location.hash.slice(1) || 'overview').split('?');
   $$('.side a.nav').forEach((a) => {
     const on = a.dataset.tab === tab;
     a.classList.toggle('on', on);
@@ -85,7 +83,8 @@ function route() {
   if (params.get('err')) toast(params.get('err'), true);
   if (params.toString()) history.replaceState(null, '', '#' + tab);
   view.onclick = null; view.onchange = null;
-  ({ accounts: renderAccounts, queue: renderQueue, analytics: renderAnalytics, ...(window.EXTRA_ROUTES || {}) }[tab] || renderAccounts)()
+  ({ overview: renderOverview, accounts: renderAccounts, queue: renderQueue, analytics: renderAnalytics, settings: renderSettings,
+    ...(window.EXTRA_ROUTES || {}) }[tab] || renderOverview)()
     .catch((e) => { view.innerHTML = `<div class="empty">Lỗi: ${esc(e.message)}</div>`; });
 }
 window.addEventListener('hashchange', route);
@@ -147,7 +146,7 @@ async function renderAccounts() {
     $('#acc-table').innerHTML = `<div class="tablewrap"><table class="t"><thead><tr>
       <th scope="col" style="width:26%">Tài khoản</th><th scope="col" style="width:15%">Nhóm</th><th scope="col" style="width:15%">Kết nối</th>
       <th scope="col" class="num" style="width:11%">Người theo dõi</th><th scope="col" class="num" style="width:10%">Bài 24h</th>
-      <th scope="col" class="num" style="width:11%">View 7 ngày</th><th scope="col" style="width:12%"><span class="sr">Thao tác</span></th>
+      <th scope="col" class="num" style="width:11%">View 7 ngày</th><th scope="col" style="width:18%"><span class="sr">Thao tác</span></th>
     </tr></thead><tbody>${rows.map((a) => `<tr>
       <th scope="row"><div class="acc">${avatar(a)}<div>${esc(a.display_name || a.username)}<div class="small">@${esc(a.username || '')}</div></div></div></th>
       <td><label class="sr" for="g-${a.id}">Nhóm của ${esc(a.username)}</label><select id="g-${a.id}" data-acc="${a.id}" style="height:36px">
@@ -159,6 +158,7 @@ async function renderAccounts() {
       <td class="num">${short(a.views_7d)}</td>
       <td><div class="row" style="gap:6px;flex-wrap:nowrap">
         ${a.status === 'needs_reconnect' ? '<a class="btn sm danger" href="/auth/tiktok">Kết nối lại</a>' : `<button class="btn sm" data-sync="${a.id}">Đồng bộ</button>`}
+        ${window.affDesktop ? `<button class="btn sm" data-ttopen="${a.id}" data-user="${esc(a.username || '')}" title="Mở trình duyệt riêng của tài khoản này">Mở TikTok</button>` : ''}
         <button class="btn sm" data-del="${a.id}" aria-label="Gỡ ${esc(a.username)}">Gỡ</button>
       </div></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Không có tài khoản phù hợp</td></tr>'}
     </tbody></table></div>
@@ -182,6 +182,11 @@ async function renderAccounts() {
     toast('Đã đổi nhóm');
   };
   view.onclick = async (e) => {
+    const o = e.target.closest('[data-ttopen]');
+    if (o) {
+      window.affDesktop.openAccount('tt-' + o.dataset.ttopen, '@' + o.dataset.user, 'https://www.tiktok.com/tiktokstudio');
+      return;
+    }
     const s = e.target.closest('[data-sync]'); const d = e.target.closest('[data-del]');
     if (s) {
       s.disabled = true; s.textContent = 'Đang…';
@@ -514,9 +519,9 @@ async function renderAnalytics() {
   const heatVals = d.heat.values.flat().filter((x) => x != null);
   const hMax = Math.max(1, ...heatVals);
   const shade = (v) => {
-    if (v == null) return '#F8FAFC';
+    if (v == null) return 'var(--track)';
     const t = v / hMax;
-    return t > 0.75 ? '#0F766E' : t > 0.5 ? '#14B8A6' : t > 0.25 ? '#99F6E4' : '#E6F4F2';
+    return t > 0.75 ? '#0F766E' : t > 0.5 ? '#14B8A6' : t > 0.25 ? '#99F6E4' : 'var(--accent-bg)';
   };
   let best = null;
   d.heat.values.forEach((r, i) => r.forEach((v, j) => { if (v != null && (!best || v > best.v)) best = { v, r: d.heat.rows[i], c: d.heat.cols[j] }; }));
@@ -585,6 +590,125 @@ async function renderAnalytics() {
     a.download = `aff-studio-${anaDays}ngay.csv`; a.click();
   });
 }
+
+// ================= Tổng quan =================
+
+async function renderOverview() {
+  const [st, cfgR] = await Promise.all([api('/status'), api('/config')]);
+  let sp30 = null;
+  if (st.shopee.n) sp30 = await api('/sp/results?days=30').catch(() => null);
+  const card = (href, k, v, d = '') => `<a class="card" href="${href}" style="text-decoration:none;color:inherit"><div class="k">${k}</div><div class="v">${v}</div>${d}</a>`;
+  const q = st.queue;
+  view.innerHTML = `
+  <div class="head"><div><h1>Tổng quan</h1><p class="sub">Tình hình tất cả tài khoản TikTok và Shopee Affiliate.</p></div></div>
+  ${!st.tiktok.n && !st.shopee.n ? `<div class="panel" style="display:flex;flex-direction:column;gap:12px">
+    <h2>Bắt đầu</h2>
+    <p style="margin:0;line-height:1.6">1. <b>Shopee:</b> vào <a href="#sp-accounts">Tài khoản &amp; link</a> để thêm App ID &amp; Secret của Shopee Affiliate.<br>
+    2. <b>TikTok:</b> vào <a href="#settings">Cài đặt</a> điền khóa app TikTok, rồi <a href="#accounts">kết nối tài khoản</a>.</p>
+    ${window.affDesktop && !cfgR.demo ? '<div><button class="btn" id="ov-demo">Mở bản dùng thử với dữ liệu mẫu</button></div>' : ''}
+  </div>` : ''}
+  <h2>TikTok</h2>
+  <div class="cards">
+    ${card('#accounts', 'Tài khoản đang hoạt động', `${st.tiktok.ok || 0}<span class="small"> / ${st.tiktok.n}</span>`, st.tiktok.n - (st.tiktok.ok || 0) ? `<div class="d down">${st.tiktok.n - (st.tiktok.ok || 0)} cần kết nối lại</div>` : '')}
+    ${card('#queue', 'Chờ bạn duyệt', q.pending || 0, q.pending ? '<div class="d" style="color:var(--warn)">Bấm để duyệt</div>' : '')}
+    ${card('#queue', 'Đã lên lịch', q.scheduled || 0, st.nextPostAt ? `<div class="d" style="color:var(--muted)">Bài kế tiếp ${fmtTime(st.nextPostAt)}</div>` : '')}
+    ${card('#queue', 'Chờ gắn giỏ hàng', q.cart || 0, q.failed ? `<div class="d down">${q.failed} bài lỗi</div>` : '')}
+  </div>
+  <h2>Shopee Affiliate · 30 ngày</h2>
+  <div class="cards">
+    ${card('#sp-accounts', 'Tài khoản', `${st.shopee.ok || 0}<span class="small"> / ${st.shopee.n}</span>`)}
+    ${card('#sp-results', 'Hoa hồng ước tính', sp30 ? money(sp30.kpi.current.commission) + ' ₫' : '–')}
+    ${card('#sp-results', 'Đơn hàng', sp30 ? nf.format(sp30.kpi.current.orders) : '–')}
+    ${card('#sp-results', 'Doanh số', sp30 ? money(sp30.kpi.current.gmv) : '–')}
+  </div>`;
+  $('#ov-demo')?.addEventListener('click', () => { window.affDesktop.openDemo(); toast('Đang mở bản dùng thử trong cửa sổ mới…'); });
+}
+
+// ================= Cài đặt =================
+
+async function renderSettings() {
+  const s = await api('/settings');
+  const desk = !!window.affDesktop;
+  view.innerHTML = `
+  <div class="head"><div><h1>Cài đặt</h1><p class="sub">Thay đổi được lưu vào file cấu hình và có hiệu lực sau khi khởi động lại AFF Studio.</p></div></div>
+  ${s.defaultPassword ? '<div class="note"><b>Hãy đặt mật khẩu riêng.</b> Mật khẩu dùng khi mở AFF Studio từ trình duyệt hoặc máy khác (qua ngrok). Trong ứng dụng Windows bạn được đăng nhập tự động.</div>' : ''}
+  <form id="set-form" style="display:flex;flex-direction:column;gap:20px">
+    <section class="panel kv" aria-labelledby="set-acc">
+      <h2 id="set-acc" style="grid-column:1/-1">Đăng nhập AFF Studio</h2>
+      <label class="f">Mật khẩu mới<input type="password" name="new_password" autocomplete="new-password" placeholder="Để trống = giữ nguyên"></label>
+    </section>
+    <section class="panel kv" aria-labelledby="set-tt">
+      <h2 id="set-tt" style="grid-column:1/-1">Khóa app TikTok</h2>
+      <p class="small" style="grid-column:1/-1;margin:0">Lấy ở developers.tiktok.com → Manage apps. Để trống nếu chỉ dùng Shopee. Redirect URI cần khai báo trên TikTok: <b>${esc(s.redirectUri)}</b></p>
+      <label class="f">Client key<input type="text" name="TIKTOK_CLIENT_KEY" value="${esc(s.TIKTOK_CLIENT_KEY)}" autocomplete="off"></label>
+      <label class="f">Client secret<input type="password" name="TIKTOK_CLIENT_SECRET" placeholder="${s.TIKTOK_CLIENT_SECRET_SET ? 'Đã lưu – để trống = giữ nguyên' : 'Chưa có'}" autocomplete="new-password"></label>
+    </section>
+    <section class="panel kv" aria-labelledby="set-run">
+      <h2 id="set-run" style="grid-column:1/-1">Vận hành</h2>
+      <label class="f">Đồng bộ số liệu mỗi (phút)<input type="text" inputmode="numeric" name="SYNC_INTERVAL_MINUTES" value="${esc(s.SYNC_INTERVAL_MINUTES)}"></label>
+      <label class="f">Giới hạn bài đăng trực tiếp / tài khoản / ngày<input type="text" inputmode="numeric" name="DAILY_POST_LIMIT" value="${esc(s.DAILY_POST_LIMIT)}"></label>
+      <label class="f">Múi giờ<input type="text" name="TIMEZONE" value="${esc(s.TIMEZONE)}"></label>
+    </section>
+    <section class="panel kv" aria-labelledby="set-net">
+      <h2 id="set-net" style="grid-column:1/-1">Địa chỉ &amp; cổng</h2>
+      <p class="small" style="grid-column:1/-1;margin:0">Chỉ đổi khi dùng ngrok/tên miền riêng cho TikTok, hoặc khi cổng bị trùng.</p>
+      <label class="f">BASE_URL<input type="text" name="BASE_URL" value="${esc(s.BASE_URL)}"></label>
+      <label class="f">Cổng (PORT)<input type="text" inputmode="numeric" name="PORT" value="${esc(s.PORT)}"></label>
+    </section>
+    <div class="row">
+      <button class="btn primary" type="submit">${desk ? 'Lưu &amp; khởi động lại' : 'Lưu'}</button>
+      ${desk ? '<button class="btn" type="button" id="set-folder">Mở thư mục dữ liệu</button>' : ''}
+      <span class="small">Dữ liệu: ${esc(s.dataDir)}</span>
+    </div>
+  </form>`;
+  $('#set-folder')?.addEventListener('click', () => window.affDesktop.openDataFolder());
+  $('#set-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      await api('/settings', { method: 'POST', body });
+      if (desk) { toast('Đã lưu – đang khởi động lại…'); setTimeout(() => window.affDesktop.relaunch(), 600); }
+      else toast('Đã lưu. Hãy tắt rồi chạy lại AFF Studio để áp dụng.');
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+// ================= Giao diện chung: chủ đề, thanh trạng thái =================
+
+function applyTheme(t) {
+  try { localStorage.setItem('aff-theme', t); } catch {}
+  const real = t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+  document.documentElement.dataset.theme = real;
+  $$('[data-theme-set]').forEach((b) => b.classList.toggle('on', b.dataset.themeSet === t));
+}
+$$('[data-theme-set]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.themeSet)));
+applyTheme((() => { try { return localStorage.getItem('aff-theme') || 'dark'; } catch { return 'dark'; } })());
+
+async function refreshTopbar() {
+  try {
+    const st = await api('/status');
+    const parts = [];
+    parts.push(`<span class="pillstat"><span class="dot"></span>TikTok: ${st.tiktok.ok || 0}/${st.tiktok.n} tài khoản · Shopee: ${st.shopee.ok || 0}/${st.shopee.n} tài khoản</span>`);
+    if (st.queue.pending) parts.push(`<a href="#queue" class="warn">${st.queue.pending} bài chờ duyệt</a>`);
+    if (st.queue.running) parts.push(`${st.queue.running} bài đang đăng`);
+    if (st.nextPostAt) parts.push(`Bài kế tiếp: ${fmtTime(st.nextPostAt)}`);
+    parts.push(`Đã đăng 24h: ${st.posted24}`);
+    const sync = Math.max(st.tiktok.synced || 0, st.shopee.synced || 0);
+    if (sync) parts.push(`Đồng bộ lúc ${fmtTime(sync)}`);
+    $('#topbar').innerHTML = parts.join('<span aria-hidden="true">·</span>');
+  } catch {}
+}
+
+(async () => {
+  try {
+    const c = await api('/config');
+    state.config = c;
+    $('#ver').textContent = `AFF Studio v${c.version}${c.demo ? ' · Dùng thử' : ''}`;
+    if (window.affDesktop) $('#logout-form').hidden = true;
+  } catch {}
+})();
+refreshTopbar();
+setInterval(refreshTopbar, 30000);
 
 route();
 setInterval(() => { if ((location.hash || '#accounts').startsWith('#queue') && $('#q-list')) drawQueue().catch(() => {}); }, 30000);

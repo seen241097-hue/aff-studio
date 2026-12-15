@@ -1,0 +1,14 @@
+## Tải về
+
+- **AFF-Studio-Setup-x.y.z.exe** (khuyên dùng): bộ cài đặt. Tạo biểu tượng ngoài màn hình và trong menu Start.
+- **AFF-Studio-Portable-x.y.z.exe**: chạy luôn, không cần cài đặt.
+- **HUONG-DAN.txt**: hướng dẫn sử dụng.
+
+Lần đầu mở, Windows có thể hiện "Windows protected your PC". Bấm **More info** rồi bấm **Run anyway**.
+
+## Có gì trong bản này
+
+- Ứng dụng Windows riêng: giao diện tối/sáng, menu nhóm TikTok / Shopee, thanh trạng thái, trang Tổng quan và Cài đặt.
+- Mỗi tài khoản có trình duyệt riêng để thao tác thủ công, ví dụ gắn giỏ hàng hoặc đăng Shopee Video.
+- Chạy dưới khay hệ thống để bài hẹn giờ vẫn được đăng khi đóng cửa sổ.
+- TikTok: đăng và lên lịch qua API chính thức. Shopee Affiliate: tài khoản & link, nghiên cứu sản phẩm, kế hoạch Shopee Video, kết quả.

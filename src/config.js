@@ -3,30 +3,22 @@ const path = require('path');
 const crypto = require('crypto');
 
 // Khi chạy dạng AFF-Studio.exe: dữ liệu và file cấu hình nằm cạnh file exe.
-let isExe = false;
-try { isExe = require('node:sea').isSea(); } catch {}
-const appDir = isExe ? path.dirname(process.execPath) : path.join(__dirname, '..');
-// Bản exe dùng cau-hinh.txt (bấm đúp là mở bằng Notepad); bản mã nguồn dùng .env
+// Bản ứng dụng Windows (Electron) đặt AFF_DATA_DIR = thư mục dữ liệu của người dùng (%APPDATA%\AFF Studio)
+const isExe = !!process.env.AFF_DATA_DIR;
+const appDir = process.env.AFF_DATA_DIR || path.join(__dirname, '..');
+// Bản ứng dụng dùng cau-hinh.txt; bản mã nguồn dùng .env
 const envPath = path.join(appDir, isExe ? 'cau-hinh.txt' : '.env');
 
-function pauseIfExe() {
-  if (!isExe) return;
-  if (process.platform === 'win32') {
-    require('child_process').spawnSync('cmd.exe', ['/c', 'pause'], { stdio: 'inherit' });
-  } else {
-    console.error('Nhấn Enter để đóng cửa sổ...');
-    try { fs.readSync(0, Buffer.alloc(1)); } catch {}
-  }
-}
-
+class ConfigError extends Error {}
 function fatal(msg) {
+  // Ứng dụng Electron sẽ hiện hộp thoại lỗi; bản dòng lệnh in ra rồi thoát
+  if (isExe) throw new ConfigError(msg);
   console.error('\n[LỖI] ' + msg + '\n');
-  pauseIfExe();
   process.exit(1);
 }
 
 const TEMPLATE = (secret) => `# ====== AFF Studio – cấu hình ======
-# Sửa file này bằng Notepad, lưu lại (Ctrl+S) rồi mở lại AFF Studio.
+# Có thể sửa trong ứng dụng: Cài đặt. Hoặc sửa bằng Notepad, lưu lại rồi mở lại AFF Studio.
 # Dòng bắt đầu bằng # là ghi chú.
 
 # Cổng chạy web (mở http://localhost:3000 trên trình duyệt)
@@ -70,7 +62,7 @@ require('dotenv').config({ path: envPath });
 const demo = process.env.AFF_DEMO === '1';
 const val = (n) => (process.env[n] || '').trim();
 
-if (firstRun && !demo) {
+if (firstRun && !demo && !isExe) {
   console.log(`\n[Lần đầu chạy] Đã tạo file cấu hình: ${envPath}`);
   console.log('Hãy mở file đó bằng Notepad để đổi APP_PASSWORD và điền khóa app TikTok (nếu dùng TikTok).');
   console.log('Tài khoản Shopee Affiliate thì thêm ngay trong giao diện, không cần sửa file.\n');
@@ -84,8 +76,21 @@ if (!password) fatal(`Chưa đặt APP_PASSWORD trong ${envPath}`);
 const port = Number(val('PORT') || 3000);
 const baseUrl = (val('BASE_URL') || `http://localhost:${port}`).replace(/\/$/, '');
 
+// Sửa / thêm các dòng KEY=giá trị trong file cấu hình, giữ nguyên các dòng khác
+function updateEnv(values) {
+  let text = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
+  const nl = text.includes('\r\n') ? '\r\n' : '\n';
+  for (const [k, v] of Object.entries(values)) {
+    const clean = String(v ?? '').replace(/[\r\n]/g, '').trim();
+    const re = new RegExp(`^${k}=.*$`, 'm');
+    if (re.test(text)) text = text.replace(re, `${k}=${clean}`);
+    else text += (text.endsWith('\n') || !text ? '' : nl) + `${k}=${clean}${nl}`;
+  }
+  fs.writeFileSync(envPath, text, 'utf8');
+}
+
 module.exports = {
-  isExe, appDir, envPath, demo, pauseIfExe,
+  isExe, appDir, envPath, demo, updateEnv, firstRun, ConfigError,
   host: val('HOST') || '127.0.0.1',
   port,
   baseUrl,

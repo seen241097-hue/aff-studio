@@ -1,8 +1,8 @@
 {
   "name": "aff-studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "AFF Studio – quản lý nhiều tài khoản TikTok, lên lịch đăng video và phân tích kết quả qua API chính thức",
-  "main": "src/main.js",
+  "main": "electron/main.js",
   "private": true,
   "type": "commonjs",
   "engines": {
@@ -10,17 +10,59 @@
   },
   "scripts": {
     "start": "node src/main.js",
-    "dev": "node --watch src/main.js",
     "demo": "node src/main.js --demo",
-    "build:exe": "node tools/build-exe.js"
+    "app": "electron .",
+    "app:demo": "electron . --demo",
+    "dist": "electron-builder --win nsis portable --x64 --publish never"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "multer": "^1.4.5-lts.1"
   },
+  "author": "AFF Studio",
+  "build": {
+    "appId": "vn.affstudio.app",
+    "productName": "AFF Studio",
+    "copyright": "AFF Studio",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build-res"
+    },
+    "files": [
+      "electron/**",
+      "src/**",
+      "public/**",
+      "package.json",
+      "!src/assets.generated.js"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build-res/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "AFF Studio",
+      "installerLanguages": [
+        "vi_VN"
+      ],
+      "language": "1066",
+      "artifactName": "AFF-Studio-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "AFF-Studio-Portable-${version}.${ext}"
+    }
+  },
   "devDependencies": {
-    "esbuild": "^0.28.2",
-    "postject": "^1.0.0-alpha.6"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   }
 }

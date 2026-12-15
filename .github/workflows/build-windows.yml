@@ -1,13 +1,12 @@
-name: Build AFF-Studio.exe
+name: Build AFF Studio (Windows)
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       version:
-        description: 'Phiên bản để đăng lên Releases (vd: v1.0.0). Để trống = chỉ build.'
+        description: 'Phiên bản để đăng lên Releases (vd: v1.1.0). Để trống = chỉ build.'
         required: false
         default: ''
 
@@ -27,55 +26,46 @@ jobs:
       - name: Cài thư viện
         run: npm ci
 
-      - name: Đóng gói AFF-Studio.exe
-        run: node tools/build-exe.js
-
-      - name: Chạy thử exe (chế độ demo)
+      - name: Chạy thử mã nguồn (Electron, chế độ demo)
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force test | Out-Null
-          Copy-Item dist/AFF-Studio.exe test/
-          $p = Start-Process -FilePath test/AFF-Studio.exe -ArgumentList '--demo','--no-browser' -WorkingDirectory test -PassThru
-          $ok = $false
-          for ($i = 0; $i -lt 30; $i++) {
-            Start-Sleep -Seconds 1
-            try { $r = Invoke-WebRequest -Uri http://localhost:3000/login -UseBasicParsing; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch {}
-          }
-          if (-not $ok) { throw 'AFF-Studio.exe không khởi động được' }
-          $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-          # đăng nhập trả về 302 (chuyển trang) – PowerShell 7 coi là lỗi nên bỏ qua
-          try { Invoke-WebRequest -Uri http://localhost:3000/login -Method Post -Body @{password='doi-mat-khau-nay'} -WebSession $s -UseBasicParsing -MaximumRedirection 0 -SkipHttpErrorCheck | Out-Null } catch {}
-          if (-not ($s.Cookies.GetCookies('http://localhost:3000') | Where-Object Name -eq 'aff_session')) { throw 'Đăng nhập thất bại' }
-          $h = @{ 'X-AFF' = '1'; 'Content-Type' = 'application/json' }
-          $acc = Invoke-RestMethod -Uri http://localhost:3000/api/sp/accounts -Method Post -Headers $h -Body '{"name":"CI","region":"vn","app_id":"1","secret":"demo"}' -WebSession $s
-          if (-not $acc.ok) { throw 'Không thêm được tài khoản Shopee demo' }
-          $res = Invoke-RestMethod -Uri "http://localhost:3000/api/sp/search?account_id=$($acc.id)&keyword=serum" -WebSession $s
-          Write-Host "Tìm thấy $($res.items.Count) sản phẩm demo"
-          if ($res.items.Count -lt 1) { throw 'Tìm sản phẩm demo thất bại' }
-          Stop-Process -Id $p.Id -Force
-          if (-not (Test-Path test/cau-hinh.txt)) { throw 'Không tạo được cau-hinh.txt' }
+          npx electron . --demo --smoke-test
+          if ($LASTEXITCODE -ne 0) { Get-Content "$env:APPDATA/AFF Studio Demo/smoke.txt" -ErrorAction SilentlyContinue; throw 'Chạy thử thất bại' }
+          Get-Content "$env:APPDATA/AFF Studio Demo/smoke.txt"
+
+      - name: Đóng gói bộ cài đặt + bản portable
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Chạy thử ứng dụng đã đóng gói
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force "$env:APPDATA/AFF Studio Demo" -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "dist/win-unpacked/AFF Studio.exe" -ArgumentList '--demo','--smoke-test' -PassThru -Wait
+          Get-Content "$env:APPDATA/AFF Studio Demo/smoke.txt" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { Get-Content "$env:APPDATA/AFF Studio Demo/aff-studio.log" -Tail 40 -ErrorAction SilentlyContinue; throw "Ứng dụng đóng gói lỗi (mã $($p.ExitCode))" }
 
       - name: Gói bản phát hành
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force release/AFF-Studio | Out-Null
-          Copy-Item dist/AFF-Studio.exe release/AFF-Studio/
-          Copy-Item windows/* release/AFF-Studio/
-          Compress-Archive -Path release/AFF-Studio -DestinationPath AFF-Studio-Windows.zip
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item dist/AFF-Studio-Setup-*.exe out/
+          Copy-Item dist/AFF-Studio-Portable-*.exe out/
+          Copy-Item release-files/HUONG-DAN.txt out/
+          Get-ChildItem out
 
       - uses: actions/upload-artifact@v4
         with:
           name: AFF-Studio-Windows
-          path: AFF-Studio-Windows.zip
+          path: out/*
 
       - name: Đăng lên Releases
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.version != ''
+        if: github.event.inputs.version != ''
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.version || github.ref_name }}
+          tag_name: ${{ github.event.inputs.version }}
           target_commitish: ${{ github.sha }}
-          name: AFF Studio ${{ github.event.inputs.version || github.ref_name }}
-          body: |
-            Bản Windows: TikTok (đăng/lên lịch qua API chính thức) + Shopee Affiliate (tài khoản & link, nghiên cứu sản phẩm, Shopee Video, kết quả).
-            Tải **AFF-Studio-Windows.zip** bên dưới, giải nén, đọc HUONG-DAN.txt. Bấm thử ngay bằng Chay-thu-DEMO.bat.
-          files: AFF-Studio-Windows.zip
+          name: AFF Studio ${{ github.event.inputs.version }}
+          body_path: release-files/RELEASE.md
+          files: out/*

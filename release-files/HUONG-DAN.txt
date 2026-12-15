@@ -1,0 +1,47 @@
+﻿AFF STUDIO – HƯỚNG DẪN NHANH (Windows 10/11, 64-bit)
+=====================================================
+
+1. CÀI ĐẶT
+----------
+- Chạy AFF-Studio-Setup-x.y.z.exe, chọn thư mục cài, bấm Install.
+  Biểu tượng AFF Studio sẽ có ngoài màn hình và trong menu Start.
+- Nếu không muốn cài, dùng AFF-Studio-Portable-x.y.z.exe: bấm đúp là chạy.
+- Lần đầu mở, Windows có thể hiện "Windows protected your PC" vì file chưa
+  được ký số. Bấm "More info" (Thông tin thêm) rồi bấm "Run anyway" (Vẫn chạy).
+
+
+2. DÙNG THỬ VỚI DỮ LIỆU MẪU
+---------------------------
+- Mở AFF Studio, vào "Tổng quan", bấm "Mở bản dùng thử với dữ liệu mẫu".
+  Một cửa sổ dùng thử riêng sẽ mở ra, dữ liệu không lẫn với dữ liệu thật.
+- Trong bản dùng thử:
+  + Shopee: thêm tài khoản với App ID bất kỳ, Secret = demo.
+  + TikTok: bấm "+ Kết nối với TikTok" để tạo tài khoản mẫu.
+
+
+3. BẮT ĐẦU DÙNG THẬT
+--------------------
+- Shopee Affiliate:
+  + Đăng nhập affiliate.shopee.vn, vào mục Open API để lấy App ID và Secret.
+  + Trong AFF Studio, vào "Tài khoản & link", bấm "Kiểm tra & thêm".
+- TikTok:
+  + Vào Cài đặt, điền Client key và Client secret của app TikTok.
+  + Bấm "Lưu & khởi động lại".
+  + Vào Tài khoản, bấm "+ Kết nối với TikTok".
+- Nút "Mở TikTok" / "Mở Shopee" cạnh mỗi tài khoản mở một trình duyệt riêng
+  của tài khoản đó. Đăng nhập một lần, lần sau tự nhớ. Dùng để bạn tự tay
+  gắn giỏ hàng, đăng Shopee Video, xem tài khoản.
+
+
+4. LƯU Ý
+--------
+- Khi bấm dấu X, chọn "Chạy dưới khay" để bài hẹn giờ vẫn được đăng.
+  Biểu tượng AFF Studio nằm ở góc phải thanh taskbar (có thể nằm trong
+  mũi tên ^). Bấm vào đó để mở lại.
+- Máy tính phải bật và không ngủ (Sleep) đúng lúc bài được hẹn đăng.
+- Dữ liệu nằm trong %APPDATA%\AFF Studio. Mở nhanh bằng nút
+  Cài đặt > "Mở thư mục dữ liệu". Muốn sao lưu thì chép cả thư mục này.
+  Không gửi thư mục này cho người khác vì nó chứa quyền truy cập các tài khoản.
+- Trước khi app TikTok qua đợt kiểm duyệt Content Posting API, chế độ
+  "Đăng trực tiếp" chỉ đăng được video ở chế độ riêng tư. Chế độ
+  "Gửi vào bản nháp" vẫn dùng bình thường.

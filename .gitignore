@@ -3,6 +3,7 @@ data/
 data-demo/
 build/
 dist/
+out/
 .env
 cau-hinh.txt
 src/assets.generated.js

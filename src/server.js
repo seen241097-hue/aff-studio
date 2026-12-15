@@ -16,6 +16,11 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false }));
 
+const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => {
+  console.error(e);
+  res.status(e.httpStatus && e.httpStatus < 500 ? 400 : 500).json({ error: e.message, code: e.code });
+});
+
 // ---------- Đăng nhập vào AFF Studio ----------
 
 const COOKIE = 'aff_session';
@@ -42,6 +47,19 @@ function setSession(res) {
   const val = sign(`s:${exp}:${randomToken(8)}`);
   res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(val)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${cfg.secureCookies ? '; Secure' : ''}`);
 }
+
+// Ứng dụng Windows tự đăng nhập bằng mã ngẫu nhiên chỉ tiến trình này biết
+const desktopToken = process.env.AFF_DESKTOP_TOKEN || null;
+app.get('/auto-login', (req, res) => {
+  const t = String(req.query.t || '');
+  if (!desktopToken || t.length !== desktopToken.length ||
+      !crypto.timingSafeEqual(Buffer.from(t), Buffer.from(desktopToken))) return res.redirect('/login');
+  setSession(res);
+  const next = /^[a-z-]{1,30}$/.test(String(req.query.next || '')) ? req.query.next : 'accounts';
+  res.redirect('/#' + next);
+});
+app.get('/api/ping', (req, res) => res.json({ app: 'aff-studio' }));
+app.get('/favicon.svg', (req, res) => assets.send(res, 'favicon.svg'));
 
 const loginAttempts = new Map();
 app.get('/login', (req, res) => assets.send(res, 'login.html'));
@@ -119,14 +137,51 @@ app.get('/auth/tiktok/callback', async (req, res) => {
 // ---------- API: Shopee Affiliate ----------
 app.use('/api/sp', require('./shopee-routes'));
 
-app.get('/api/config', (req, res) => res.json({ tiktokEnabled: cfg.tiktokEnabled, demo: cfg.demo, redirectUri: cfg.redirectUri }));
+app.get('/api/config', (req, res) => res.json({ tiktokEnabled: cfg.tiktokEnabled, demo: cfg.demo, redirectUri: cfg.redirectUri,
+  desktop: cfg.isExe, version: require('../package.json').version }));
+
+// Thanh trạng thái trên cùng
+app.get('/api/status', wrap((req, res) => {
+  const now = Date.now();
+  const tt = db.prepare(`SELECT COUNT(*) n, SUM(status='connected') ok, MAX(last_synced_at) synced FROM accounts`).get();
+  const sp = db.prepare(`SELECT COUNT(*) n, SUM(status='ok') ok, MAX(last_synced_at) synced FROM sp_accounts`).get();
+  const q = db.prepare(`SELECT SUM(status='pending_approval') pending, SUM(status IN ('scheduled')) scheduled,
+    SUM(status IN ('uploading','processing')) running, SUM(status='needs_cart') cart, SUM(status='failed') failed FROM posts`).get();
+  const next = db.prepare(`SELECT MIN(scheduled_at) t FROM posts WHERE status='scheduled'`).get().t;
+  const posted24 = db.prepare(`SELECT COUNT(*) n FROM posts WHERE status='published' AND posted_at > ?`).get(now - 864e5).n;
+  res.json({ tiktok: tt, shopee: sp, queue: q, nextPostAt: next, posted24, now });
+}));
+
+// Cài đặt (sửa file cấu hình từ giao diện)
+const SETTING_KEYS = ['BASE_URL', 'PORT', 'TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET', 'SYNC_INTERVAL_MINUTES', 'DAILY_POST_LIMIT', 'TIMEZONE'];
+app.get('/api/settings', wrap((req, res) => {
+  const v = (k) => (process.env[k] || '').trim();
+  res.json({
+    BASE_URL: cfg.baseUrl, PORT: cfg.port, TIKTOK_CLIENT_KEY: v('TIKTOK_CLIENT_KEY'),
+    TIKTOK_CLIENT_SECRET_SET: !!v('TIKTOK_CLIENT_SECRET'), SYNC_INTERVAL_MINUTES: cfg.syncIntervalMin,
+    DAILY_POST_LIMIT: cfg.dailyPostLimit, TIMEZONE: v('TIMEZONE') || 'Asia/Ho_Chi_Minh',
+    defaultPassword: cfg.defaultPassword, envPath: cfg.envPath, dataDir: cfg.dataDir, redirectUri: cfg.redirectUri, desktop: cfg.isExe,
+  });
+}));
+app.post('/api/settings', wrap((req, res) => {
+  const b = req.body || {};
+  const out = {};
+  for (const k of SETTING_KEYS) {
+    if (b[k] === undefined) continue;
+    if (k === 'TIKTOK_CLIENT_SECRET' && !b[k]) continue; // để trống = giữ nguyên
+    out[k] = String(b[k]).trim().slice(0, 300);
+  }
+  if (out.PORT && !/^\d{2,5}$/.test(out.PORT)) return res.status(400).json({ error: 'Cổng không hợp lệ' });
+  if (out.BASE_URL && !/^https?:\/\/[^\s]+$/.test(out.BASE_URL)) return res.status(400).json({ error: 'BASE_URL phải bắt đầu bằng http:// hoặc https://' });
+  if (b.new_password) {
+    if (String(b.new_password).length < 6) return res.status(400).json({ error: 'Mật khẩu mới cần ít nhất 6 ký tự' });
+    out.APP_PASSWORD = String(b.new_password);
+  }
+  cfg.updateEnv(out);
+  res.json({ ok: true, restartNeeded: true });
+}));
 
 // ---------- API: tài khoản & nhóm ----------
-
-const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => {
-  console.error(e);
-  res.status(e.httpStatus && e.httpStatus < 500 ? 400 : 500).json({ error: e.message, code: e.code });
-});
 
 function publicAccount(a) {
   const posted = db.prepare(`SELECT COUNT(*) n FROM posts WHERE account_id=? AND mode='direct'
@@ -345,6 +400,7 @@ app.get('*', (req, res) => assets.send(res, 'index.html'));
 function start() {
   return new Promise((resolve, reject) => {
     const srv = app.listen(cfg.port, cfg.host, () => {
+      srv.port = srv.address().port;
       console.log(`AFF Studio đang chạy tại ${cfg.baseUrl} (cổng ${cfg.port})`);
       console.log(`Redirect URI cần khai báo trên TikTok: ${cfg.redirectUri}`);
       scheduler.start();

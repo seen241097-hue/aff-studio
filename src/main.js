@@ -27,7 +27,6 @@ function openBrowser(url) {
 }
 
 function waitEnterAndExit(code) {
-  try { require('./config').pauseIfExe(); } catch {}
   process.exit(code);
 }
 

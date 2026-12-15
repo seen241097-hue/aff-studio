@@ -22,7 +22,7 @@ const VORDER = ['idea', 'filming', 'ready', 'posted'];
 function thumb(url, size = 44) {
   return url
     ? `<img src="${esc(url)}" alt="" width="${size}" height="${size}" style="border-radius:8px;object-fit:cover;flex:none" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`
-    : `<div aria-hidden="true" style="width:${size}px;height:${size}px;border-radius:8px;background:#FFE4D6;flex:none"></div>`;
+    : `<div aria-hidden="true" style="width:${size}px;height:${size}px;border-radius:8px;background:var(--thumb);flex:none"></div>`;
 }
 
 async function copyText(t) {
@@ -66,13 +66,15 @@ async function renderSpAccounts() {
       ${sp.accounts.length ? `<div class="tablewrap"><table class="t" style="min-width:680px"><thead><tr>
         <th scope="col" style="width:26%">Tài khoản</th><th scope="col" style="width:14%">Trạng thái</th>
         <th scope="col" class="num" style="width:12%">Đơn 30 ngày</th><th scope="col" class="num" style="width:16%">Hoa hồng 30 ngày</th>
-        <th scope="col" style="width:14%">Đồng bộ</th><th scope="col" style="width:18%"><span class="sr">Thao tác</span></th></tr></thead><tbody>
+        <th scope="col" style="width:12%">Đồng bộ</th><th scope="col" style="width:22%"><span class="sr">Thao tác</span></th></tr></thead><tbody>
         ${sp.accounts.map((a) => `<tr>
           <th scope="row">${esc(a.name)}<div class="small">${REGION_LABEL[a.region] || a.region} · App ID ${esc(a.app_id)}</div></th>
           <td>${a.status === 'ok' ? '<span class="tag ok">Hoạt động</span>' : `<span class="tag bad" title="${esc(a.last_error || '')}">Lỗi</span><div class="small" style="max-width:180px">${esc(a.last_error || '')}</div>`}</td>
           <td class="num">${nf.format(a.orders)}</td><td class="num">${vnd(a.commission)}</td>
           <td class="small">${a.last_synced_at ? fmtTime(a.last_synced_at) : 'Chưa'}</td>
-          <td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-spsync="${a.id}">Đồng bộ</button><button class="btn sm" data-spdel="${a.id}">Gỡ</button></div></td>
+          <td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-spsync="${a.id}">Đồng bộ</button>
+            ${window.affDesktop ? `<button class="btn sm" data-spopen="${a.id}" data-region="${esc(a.region)}" data-name="${esc(a.name)}" title="Mở trình duyệt riêng của tài khoản này">Mở Shopee</button>` : ''}
+            <button class="btn sm" data-spdel="${a.id}">Gỡ</button></div></td>
         </tr>`).join('')}</tbody></table></div>` : '<div class="panel empty">Chưa có tài khoản.</div>'}
 
       <section class="panel" style="display:flex;flex-direction:column;gap:12px;margin-top:12px" aria-labelledby="sp-link-h">
@@ -116,6 +118,11 @@ async function renderSpAccounts() {
   };
   view.onclick = async (e) => {
     const c = e.target.closest('[data-copy]'); if (c) return copyText(c.dataset.copy);
+    const op = e.target.closest('[data-spopen]');
+    if (op) {
+      const dom = { vn: 'shopee.vn', sg: 'shopee.sg', my: 'shopee.com.my', th: 'shopee.co.th', ph: 'shopee.ph', id: 'shopee.co.id', tw: 'shopee.tw', br: 'shopee.com.br' }[op.dataset.region] || 'shopee.vn';
+      return window.affDesktop.openAccount('sp-' + op.dataset.spopen, op.dataset.name, `https://affiliate.${dom}/`);
+    }
     const s = e.target.closest('[data-spsync]');
     if (s) {
       s.disabled = true; s.textContent = 'Đang…';
@@ -295,9 +302,9 @@ async function renderSpVideo() {
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;align-items:start">
     ${VORDER.map((st) => {
       const list = videos.filter((v) => v.status === st);
-      return `<section class="panel" style="padding:16px;display:flex;flex-direction:column;gap:10px;background:${st === 'posted' ? '#F0FDF9' : '#fff'}" aria-label="${VSTAT[st]}">
+      return `<section class="panel" style="padding:16px;display:flex;flex-direction:column;gap:10px;background:${st === 'posted' ? 'var(--accent-bg)' : 'var(--surface)'}" aria-label="${VSTAT[st]}">
         <div class="row" style="justify-content:space-between"><h2 style="font-size:15px">${VSTAT[st]}</h2><span class="tag gray">${list.length}</span></div>
-        ${list.map((v) => `<button type="button" data-vopen="${v.id}" style="text-align:left;border:1px solid ${vstate.open === v.id ? 'var(--accent)' : 'var(--line)'};border-radius:10px;padding:12px;background:#fff;cursor:pointer;display:flex;flex-direction:column;gap:6px;width:100%">
+        ${list.map((v) => `<button type="button" data-vopen="${v.id}" style="text-align:left;border:1px solid ${vstate.open === v.id ? 'var(--accent)' : 'var(--line)'};border-radius:10px;padding:12px;background:var(--surface);cursor:pointer;display:flex;flex-direction:column;gap:6px;width:100%">
           <b style="font-size:14px">${esc(v.title)}</b>
           <span class="small">${v.planned_at ? 'Hẹn ' + fmtTime(v.planned_at) : 'Chưa hẹn ngày'} · ${esc(v.account_name || 'chưa chọn tài khoản')}</span>
           <span class="row" style="gap:4px">${v.products.slice(0, 4).map((p) => thumb(p.image_url, 28)).join('')}<span class="small">${v.products.length} sản phẩm</span></span>
