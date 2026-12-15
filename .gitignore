@@ -1,0 +1,8 @@
+node_modules/
+data/
+data-demo/
+build/
+dist/
+.env
+cau-hinh.txt
+src/assets.generated.js

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đăng nhập · AFF Studio</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="login">
+  <form method="post" action="/login">
+    <div class="brand" style="margin:0;color:var(--ink)"><div class="logo">AFF</div>AFF Studio</div>
+    <p class="sub" style="margin:0">Nhập mật khẩu quản trị để tiếp tục.</p>
+    <p id="err" class="tag bad" style="display:none;margin:0"></p>
+    <label class="f">Mật khẩu<input type="password" name="password" required autofocus autocomplete="current-password"></label>
+    <button class="btn primary" type="submit">Đăng nhập</button>
+  </form>
+</div>
+<script>
+  const e = new URLSearchParams(location.search).get('e');
+  if (e) {
+    const el = document.getElementById('err');
+    el.textContent = e === 'locked' ? 'Sai quá nhiều lần, thử lại sau 15 phút.' : 'Sai mật khẩu.';
+    el.style.display = 'block';
+  }
+</script>
+</body>
+</html>

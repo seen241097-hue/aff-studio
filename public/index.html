@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AFF Studio</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="shell">
+  <nav class="side" aria-label="Điều hướng chính">
+    <div class="brand"><div class="logo">AFF</div>AFF Studio</div>
+    <div class="navhead">TikTok</div>
+    <a class="nav" href="#accounts" data-tab="accounts">Tài khoản</a>
+    <a class="nav" href="#queue" data-tab="queue">Hàng chờ &amp; lịch đăng</a>
+    <a class="nav" href="#analytics" data-tab="analytics">Phân tích</a>
+    <div class="navhead">Shopee Affiliate</div>
+    <a class="nav" href="#sp-accounts" data-tab="sp-accounts">Tài khoản &amp; link</a>
+    <a class="nav" href="#sp-research" data-tab="sp-research">Nghiên cứu sản phẩm</a>
+    <a class="nav" href="#sp-video" data-tab="sp-video">Shopee Video</a>
+    <a class="nav" href="#sp-results" data-tab="sp-results">Kết quả</a>
+    <div class="quota" hidden>Bài đăng trực tiếp 24h qua<b id="quota">–</b><span id="quota-sub"></span></div>
+    <form method="post" action="/logout"><button class="logout" type="submit">Đăng xuất</button></form>
+  </nav>
+  <main id="view" aria-live="polite"></main>
+</div>
+<script src="/shopee.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

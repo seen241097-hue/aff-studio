@@ -1,0 +1,68 @@
+name: Build AFF-Studio.exe
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      - name: Cài thư viện
+        run: npm ci
+
+      - name: Đóng gói AFF-Studio.exe
+        run: node tools/build-exe.js
+
+      - name: Chạy thử exe (chế độ demo)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force test | Out-Null
+          Copy-Item dist/AFF-Studio.exe test/
+          $p = Start-Process -FilePath test/AFF-Studio.exe -ArgumentList '--demo','--no-browser' -WorkingDirectory test -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 1
+            try { $r = Invoke-WebRequest -Uri http://localhost:3000/login -UseBasicParsing; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch {}
+          }
+          if (-not $ok) { throw 'AFF-Studio.exe không khởi động được' }
+          $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+          Invoke-WebRequest -Uri http://localhost:3000/login -Method Post -Body @{password='doi-mat-khau-nay'} -WebSession $s -UseBasicParsing -MaximumRedirection 0 -ErrorAction SilentlyContinue | Out-Null
+          $h = @{ 'X-AFF' = '1'; 'Content-Type' = 'application/json' }
+          $acc = Invoke-RestMethod -Uri http://localhost:3000/api/sp/accounts -Method Post -Headers $h -Body '{"name":"CI","region":"vn","app_id":"1","secret":"demo"}' -WebSession $s
+          if (-not $acc.ok) { throw 'Không thêm được tài khoản Shopee demo' }
+          $res = Invoke-RestMethod -Uri "http://localhost:3000/api/sp/search?account_id=$($acc.id)&keyword=serum" -WebSession $s
+          Write-Host "Tìm thấy $($res.items.Count) sản phẩm demo"
+          if ($res.items.Count -lt 1) { throw 'Tìm sản phẩm demo thất bại' }
+          Stop-Process -Id $p.Id -Force
+          if (-not (Test-Path test/cau-hinh.txt)) { throw 'Không tạo được cau-hinh.txt' }
+
+      - name: Gói bản phát hành
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release/AFF-Studio | Out-Null
+          Copy-Item dist/AFF-Studio.exe release/AFF-Studio/
+          Copy-Item windows/* release/AFF-Studio/
+          Compress-Archive -Path release/AFF-Studio -DestinationPath AFF-Studio-Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AFF-Studio-Windows
+          path: AFF-Studio-Windows.zip
+
+      - name: Đăng lên Releases (khi gắn tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: AFF-Studio-Windows.zip
