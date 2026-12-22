@@ -8,6 +8,7 @@ Lần đầu mở, Windows có thể hiện "Windows protected your PC". Bấm *
 
 ## Có gì trong bản này
 
+- **Sửa lỗi (1.1.2):** không còn báo "Object has been destroyed" khi mở lại app từ khay hoặc biểu tượng.
 - Ứng dụng Windows riêng: giao diện tối/sáng, menu nhóm TikTok / Shopee, thanh trạng thái, trang Tổng quan và Cài đặt.
 - Mỗi tài khoản có trình duyệt riêng để thao tác thủ công, ví dụ gắn giỏ hàng hoặc đăng Shopee Video.
 - Chạy dưới khay hệ thống để bài hẹn giờ vẫn được đăng khi đóng cửa sổ.
