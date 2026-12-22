@@ -57,9 +57,19 @@ if (!fs.existsSync(envPath)) {
   fs.writeFileSync(envPath, TEMPLATE(crypto.randomBytes(32).toString('hex')), 'utf8');
   firstRun = true;
 }
-require('dotenv').config({ path: envPath });
-
 const demo = process.env.AFF_DEMO === '1';
+if (isExe) {
+  // app.relaunch() truyền lại biến môi trường của lần chạy trước, nên file cấu hình phải được ưu tiên,
+  // nếu không thì khóa/mật khẩu vừa lưu trong Cài đặt sẽ bị giá trị cũ che mất.
+  // Riêng chế độ demo giữ địa chỉ máy chủ giả lập do Electron đặt.
+  const keep = demo ? ['TIKTOK_API_BASE', 'TIKTOK_AUTH_URL', 'SHOPEE_API_BASE'] : [];
+  for (const [k, v] of Object.entries(require('dotenv').parse(fs.readFileSync(envPath)))) {
+    if (!keep.includes(k)) process.env[k] = v;
+  }
+} else {
+  require('dotenv').config({ path: envPath });
+}
+
 const val = (n) => (process.env[n] || '').trim();
 
 if (firstRun && !demo && !isExe) {
