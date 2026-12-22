@@ -1,0 +1,84 @@
+# AFF Studio – hướng dẫn cho Claude Code
+
+Người dùng là chủ shop affiliate người Việt, giao tiếp **bằng tiếng Việt**. Mọi giao diện, thông báo lỗi, tài liệu hướng dẫn đều viết tiếng Việt có dấu, trừ các trang gửi TikTok duyệt (`docs/`, tiếng Anh).
+
+## Sản phẩm
+
+Ứng dụng Windows (Electron) quản lý affiliate cho **TikTok** và **Shopee**:
+- **TikTok:** kết nối nhiều tài khoản bằng Login Kit (OAuth Desktop, có PKCE), tải video lên một lần rồi đăng cho nhiều tài khoản. Có 2 chế độ: "gửi vào bản nháp" (người dùng tự gắn giỏ hàng rồi đăng) và "đăng trực tiếp theo lịch". Mỗi bài phải được người dùng bấm Duyệt mới đăng. Có trang phân tích số liệu video.
+- **Shopee Affiliate:** nhiều tài khoản (App ID + Secret của Open API), nghiên cứu sản phẩm (`productOfferV2`), tạo link rút gọn kèm Sub ID, kế hoạch Shopee Video (bảng 4 cột, mỗi video có mã theo dõi dùng làm Sub ID), báo cáo đơn và hoa hồng (`conversionReport`).
+- **Tính năng chung của app desktop:** giao diện tối/sáng, khay hệ thống (đóng cửa sổ thì app vẫn chạy để đăng bài hẹn giờ), mỗi tài khoản có một cửa sổ trình duyệt riêng (`persist:acc-<key>`) để người dùng **tự thao tác tay**, trang Cài đặt.
+
+## Ranh giới đã thống nhất (không làm)
+
+- Không lưu mật khẩu TikTok/Shopee. Không tự đăng nhập hàng loạt. Không proxy theo tài khoản. Không anti-detect.
+- Không để phần mềm tự bấm đăng bài qua trình duyệt. Không tăng view/like/seeding ảo.
+- Đăng tự động **chỉ qua API chính thức**. Shopee chưa có API đăng Shopee Video, nên phần này chỉ là kế hoạch và theo dõi bằng link.
+- Không dùng chữ "TikTok" trong tên app.
+
+## Lệnh
+
+```bash
+npm install
+npm start            # chỉ chạy máy chủ web (node src/main.js), mở http://localhost:3000
+npm run demo         # máy chủ web + máy chủ TikTok/Shopee giả lập (cổng 4000)
+npm run app          # mở ứng dụng Electron
+npm run app:demo     # app Electron với dữ liệu giả lập (dữ liệu nằm riêng ở %APPDATA%/AFF Studio Demo)
+npm run dist         # đóng gói NSIS + portable (chỉ chạy trên Windows; CI làm việc này)
+npx electron . --demo --smoke-test   # tự kiểm tra rồi thoát, mã 0 = ổn, ghi smoke.txt
+```
+
+Yêu cầu Node ≥ 22.13, vì dùng `node:sqlite` (không có thư viện native). Electron đang dùng bản 45.
+
+## Cấu trúc
+
+```
+electron/main.js       Cửa sổ, khay hệ thống, auto-login token, cửa sổ tài khoản, --demo, --smoke-test
+electron/preload.js    window.affDesktop (openAccount, clearAccount, openDemo, relaunch, openDataFolder, info)
+src/main.js            Điểm vào khi chạy bằng dòng lệnh (CLI)
+src/config.js          Đọc .env (CLI) hoặc %APPDATA%/AFF Studio/cau-hinh.txt (app); AFF_DATA_DIR do Electron đặt
+src/server.js          Express: đăng nhập, /auto-login, OAuth TikTok, API /api/*, /api/status, /api/settings
+src/tiktok.js          Token (mã hóa), refresh, user info, creator_info, đăng video theo khúc, status, video list
+src/scheduler.js       Mỗi 30 giây: đăng bài đến hạn, kiểm tra trạng thái. Mỗi giờ: đồng bộ số liệu
+src/shopee.js          Client GraphQL có ký SHA256 (appId+ts+body+secret); có truy vấn dự phòng tối giản
+src/shopee-routes.js   /api/sp/* (accounts, search, products, links, videos, results)
+src/db.js              Lược đồ SQLite, giao dịch db.transaction(fn)(), migration nhỏ (ALTER)
+src/crypto.js          AES-256-GCM cho token/secret, ký cookie phiên
+src/mock-server.js     TikTok + Shopee giả lập; Shopee demo nhận Secret = "demo" và kiểm tra chữ ký
+public/                Giao diện JS thuần, không build: index.html, app.js (TikTok, Tổng quan, Cài đặt), shopee.js, style.css
+docs/                  GitHub Pages: trang chủ, terms, privacy, file xác minh URL của TikTok (không xóa)
+release-files/         HUONG-DAN.txt và RELEASE.md đính kèm khi phát hành
+build-res/icon.ico     Icon cho bản Windows
+```
+
+## Quy ước
+
+- Giao diện: dùng CSS variables (`--surface`, `--ink`, `--accent`…) để chủ đề tối/sáng đều chạy. Không đặt màu cứng như `#fff` trong JS. Luôn escape HTML bằng `esc()`.
+- Mọi request API thay đổi dữ liệu phải có header `X-AFF: 1` (chống CSRF). Hàm `api()` trong app.js đã tự gắn.
+- Lỗi trả JSON `{ error: "<tiếng Việt>" }`. Bọc route bằng `wrap()`.
+- Kiểm tra dữ liệu đầu vào cho hết trước, rồi mới ghi DB trong một giao dịch, để không ghi dở dang.
+- Sau khi sửa: chạy `npm run demo`, gọi thử API bằng curl, và chạy smoke test Electron (`xvfb-run` trên Linux).
+
+## Phát hành
+
+- Đẩy lên `main` thì GitHub Actions (`.github/workflows/build-windows.yml`) build trên máy Windows: smoke test mã nguồn → `npm run dist` → smoke test bản đã đóng gói → đính kèm file vào lần build.
+- Muốn ra bản mới: tăng `version` trong package.json, rồi vào Actions → Run workflow, nhập `vX.Y.Z`. Workflow tự tạo Release. Từ máy cục bộ có thể không đẩy được tag, nên dùng cách này.
+
+## Tình trạng hiện tại (12/2026)
+
+- Đã phát hành v1.1.1 (thêm PKCE cho Desktop Login Kit).
+- App TikTok "AFF Studio" trên developers.tiktok.com:
+  - Nền tảng Desktop, Redirect URI `http://localhost:3000/auth/tiktok/callback`.
+  - Đã xác minh URL prefix `https://seen241097-hue.github.io/aff-studio/`.
+  - Có Login Kit và Content Posting API (bật Direct Post). 6 scope: user.info.basic/profile/stats, video.list, video.upload, video.publish.
+  - Đã tạo Sandbox "AFF Studio Test".
+  - **Chưa gửi duyệt**: còn chờ người dùng thêm Target users, dán khóa Sandbox vào app, thử kết nối rồi quay video demo.
+- Shopee: dùng được ngay khi có App ID và Secret thật. Một số trường chi tiết của `conversionReport` chưa được kiểm chứng với API thật, nên code có truy vấn dự phòng.
+- Việc nên làm tiếp:
+  - Hỗ trợ người dùng hoàn tất Sandbox và video demo.
+  - Kiểm tra trường báo cáo Shopee với tài khoản thật.
+  - Chứng chỉ ký số cho file exe (để bớt cảnh báo SmartScreen), nếu người dùng muốn.
+
+## Bảo mật
+
+Không commit `.env`, `cau-hinh.txt`, `data/`, `data-demo/`. Không in Client secret, token hay App Secret ra log hay chat. Người dùng tự nhập các khóa này trong Cài đặt.
