@@ -22,6 +22,7 @@ let win = null;
 let tray = null;
 let quitting = false;
 let baseUrl = null;
+let appCfg = null;
 const accountWindows = new Map();
 
 // Ghi log ra file (ứng dụng không có cửa sổ dòng lệnh)
@@ -65,6 +66,8 @@ function createWindow(cfg) {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
   win.removeMenu();
+  // Cửa sổ đã đóng hẳn thì bỏ tham chiếu, lần mở sau sẽ tạo cửa sổ mới
+  win.on('closed', () => { win = null; });
   const first = cfg.firstRun && !DEMO ? 'settings' : 'accounts';
   win.loadURL(`${baseUrl}/auto-login?t=${token}&next=${first}`);
   win.once('ready-to-show', () => win.show());
@@ -91,7 +94,8 @@ function createWindow(cfg) {
       buttons: ['Chạy dưới khay', 'Thoát hẳn', 'Hủy'], defaultId: 0, cancelId: 2, noLink: true,
     });
     if (choice === 0) { win.hide(); showTrayTip(); }
-    if (choice === 1) { quitting = true; app.quit(); }
+    // Thoát ở lượt sau: gọi app.quit() ngay trong sự kiện close đã chặn có thể làm việc thoát bị hủy giữa chừng
+    if (choice === 1) { quitting = true; setImmediate(() => app.quit()); }
   });
 }
 
@@ -103,7 +107,8 @@ function showTrayTip() {
 }
 
 function showWindow() {
-  if (!win) return;
+  if (!baseUrl || quitting) return;
+  if (!win || win.isDestroyed()) { createWindow(appCfg); win.once('ready-to-show', () => win?.focus()); return; }
   if (win.isMinimized()) win.restore();
   win.show(); win.focus();
 }
@@ -164,7 +169,7 @@ ipcMain.handle('app-info', () => ({ version: app.getVersion(), dataDir, demo: DE
 
 app.on('second-instance', showWindow);
 app.on('before-quit', () => { quitting = true; });
-app.on('window-all-closed', () => { /* giữ chạy dưới khay */ });
+app.on('window-all-closed', () => { if (quitting) app.quit(); /* nếu không thì giữ chạy dưới khay */ });
 
 app.whenReady().then(async () => {
   let cfg;
@@ -181,6 +186,7 @@ app.whenReady().then(async () => {
     return;
   }
   if (SMOKE) return smokeTest();
+  appCfg = cfg;
   createTray();
   createWindow(cfg);
 });
