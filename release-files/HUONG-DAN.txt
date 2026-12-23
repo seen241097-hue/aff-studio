@@ -23,7 +23,14 @@
 --------------------
 - Shopee Affiliate:
   + Đăng nhập affiliate.shopee.vn, vào mục Open API để lấy App ID và Secret.
-  + Trong AFF Studio, vào "Tài khoản & link", bấm "Kiểm tra & thêm".
+  + Trong AFF Studio, vào "Tài khoản & link", chọn "Tự động", bấm "Thêm tài khoản".
+- Shopee Affiliate khi CHƯA được cấp Open API:
+  + Chọn "Thủ công – chưa có API", đặt tên rồi bấm "Thêm tài khoản".
+  + Sản phẩm: vào "Nghiên cứu sản phẩm", dán link sản phẩm.
+  + Link: app đưa link gốc và Sub ID, bạn tạo link trên web Shopee rồi dán lại.
+    Nhớ điền đủ Sub ID thì app mới biết đơn đến từ video nào.
+  + Đơn hàng: tải báo cáo CSV trên web Shopee, vào "Kết quả", bấm "Nhập báo cáo".
+  + Khi có API: bấm "Thêm API" cạnh tài khoản, dữ liệu cũ được giữ nguyên.
 - TikTok:
   + Vào Cài đặt, điền Client key và Client secret của app TikTok.
   + Bấm "Lưu & khởi động lại".
@@ -39,7 +46,7 @@
   Biểu tượng AFF Studio nằm ở góc phải thanh taskbar (có thể nằm trong
   mũi tên ^). Bấm vào đó để mở lại.
 - Máy tính phải bật và không ngủ (Sleep) đúng lúc bài được hẹn đăng.
-- Dữ liệu nằm trong %APPDATA%\AFF Studio. Mở nhanh bằng nút
+- Dữ liệu nằm trong %APPDATA%\aff-studio. Mở nhanh bằng nút
   Cài đặt > "Mở thư mục dữ liệu". Muốn sao lưu thì chép cả thư mục này.
   Không gửi thư mục này cho người khác vì nó chứa quyền truy cập các tài khoản.
 - Trước khi app TikTok qua đợt kiểm duyệt Content Posting API, chế độ

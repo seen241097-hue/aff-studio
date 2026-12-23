@@ -39,8 +39,107 @@ async function spLoadAccounts() {
 const accountOptions = (sel, withAll) => (withAll ? `<option value="">Tất cả tài khoản</option>` : '') +
   sp.accounts.map((a) => `<option value="${a.id}" ${String(sel) === String(a.id) ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 
+const spAcc = (id) => sp.accounts.find((a) => String(a.id) === String(id));
+const SP_DOMAIN = { vn: 'shopee.vn', sg: 'shopee.sg', my: 'shopee.com.my', th: 'shopee.co.th', ph: 'shopee.ph', id: 'shopee.co.id', tw: 'shopee.tw', br: 'shopee.com.br' };
+function openShopee(a) {
+  const url = `https://affiliate.${SP_DOMAIN[a.region] || 'shopee.vn'}/`;
+  if (window.affDesktop) window.affDesktop.openAccount('sp-' + a.id, a.name, url);
+  else window.open(url, '_blank', 'noopener');
+}
+
+// Hộp thoại dùng chung; trả về phần tử <dialog>, tự xóa khi đóng
+function openDialog(title, html, width = 560) {
+  const d = document.createElement('dialog');
+  d.setAttribute('aria-label', title);
+  d.style.cssText = `width:min(${width}px,calc(100vw - 32px));max-height:88vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line2);border-radius:14px;padding:24px`;
+  d.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px"><div class="row" style="justify-content:space-between"><h2>${esc(title)}</h2><button type="button" class="btn sm" data-close>Đóng</button></div>${html}</div>`;
+  document.body.appendChild(d);
+  d.addEventListener('close', () => d.remove());
+  d.addEventListener('click', (e) => {
+    if (e.target.closest('[data-close]')) d.close();
+    const c = e.target.closest('[data-copy]'); if (c) copyText(c.dataset.copy);
+  });
+  d.showModal();
+  return d;
+}
+
+const copyRow = (label, value) => `<div class="row" style="flex-wrap:nowrap;gap:8px"><span class="small" style="width:72px;flex:none">${esc(label)}</span>
+  <code style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--track);border-radius:8px;padding:8px 10px" title="${esc(value)}">${esc(value)}</code>
+  <button type="button" class="btn sm" data-copy="${esc(value)}">Sao chép</button></div>`;
+
+// Tài khoản thủ công: hướng dẫn tạo link trên web Shopee rồi dán lại. Trả về link đã lưu, hoặc null nếu đóng.
+function manualLink({ accountId, url, subIds, itemId, videoId, name, step }) {
+  return new Promise((resolve) => {
+    let saved = null;
+    const a = spAcc(accountId);
+    const ids = subIds.map((s) => String(s || '').replace(/[^A-Za-z0-9_]/g, ''));
+    const d = openDialog(`Tạo link thủ công${step ? ` (${step})` : ''}`, `
+      ${name ? `<b>${esc(name)}</b>` : ''}
+      <div class="row" style="justify-content:space-between"><span>1. Mở web Shopee Affiliate, vào mục tạo link tùy chỉnh (Custom Link).</span><button type="button" class="btn sm" id="ml-open">Mở Shopee</button></div>
+      <span>2. Chép link gốc${ids.some(Boolean) ? ' và Sub ID' : ''} vào đúng ô trên web, rồi bấm lấy link.</span>
+      ${copyRow('Link gốc', url)}
+      ${ids.map((s, i) => (s ? copyRow('Sub ID ' + (i + 1), s) : '')).join('')}
+      <form id="ml-form" style="display:flex;flex-direction:column;gap:14px">
+        <label class="f">3. Dán link Shopee vừa tạo vào đây<input type="text" id="ml-link" placeholder="https://s.shopee.vn/…" autocomplete="off"></label>
+        <button class="btn primary">Lưu link</button>
+      </form>`);
+    $('#ml-open', d).onclick = () => openShopee(a);
+    $('#ml-form', d).onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api('/sp/links', { method: 'POST', body: { account_id: accountId, url, item_id: itemId, video_id: videoId, sub_ids: subIds, short_link: $('#ml-link', d).value } });
+        saved = r.short_link; d.close();
+      } catch (err) { alert(err.message); }
+    };
+    d.addEventListener('close', () => resolve(saved));
+  });
+}
+
+// Nhập báo cáo CSV: chọn file → xem các cột app đoán → nhập
+function importReport(accountId, after) {
+  const pick = document.createElement('input');
+  pick.type = 'file'; pick.accept = '.csv,text/csv';
+  pick.onchange = async () => {
+    const f = pick.files[0]; if (!f) return;
+    if (f.size > 25e6) return toast('File quá lớn (tối đa 25 MB). Hãy tải báo cáo theo khoảng ngày ngắn hơn.', true);
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) return toast('Đây là file Excel. Mở bằng Excel, chọn Lưu thành → CSV UTF-8, rồi nhập lại.', true);
+    const enc = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+    const text = new TextDecoder(enc).decode(bytes);
+    const send = async (map) => {
+      const res = await fetch(`/api/sp/accounts/${accountId}/import${map ? '?map=' + encodeURIComponent(JSON.stringify(map)) : ''}`,
+        { method: 'POST', headers: { 'Content-Type': 'text/csv', 'X-AFF': '1' }, body: text });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || `Lỗi ${res.status}`);
+      return j;
+    };
+    try {
+      const p = await send();
+      const d = openDialog('Nhập báo cáo đơn hàng', `
+        <p class="small" style="margin:0;line-height:1.5"><b>${esc(f.name)}</b> · ${nf.format(p.total)} dòng. App đã đoán các cột bên dưới. Kiểm tra cột và ví dụ rồi bấm Nhập.
+          Nhập lại file mới hơn thì đơn cũ được cập nhật, không bị tính hai lần.</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
+        ${p.fields.map((x) => `<label class="f">${esc(x.label)}${x.required ? ' *' : ''}<select data-col="${x.key}"><option value="">— Không có —</option>
+          ${p.headers.map((h, i) => `<option value="${i}" ${p.map[x.key] === i ? 'selected' : ''}>${esc(h || 'Cột ' + (i + 1))}</option>`).join('')}</select><span class="small" data-ex="${x.key}" style="font-weight:400;overflow-wrap:anywhere"></span></label>`).join('')}
+        </div><button type="button" class="btn primary" id="im-go">Nhập ${nf.format(p.total)} dòng</button>`, 820);
+      const example = (s) => { $(`[data-ex="${s.dataset.col}"]`, d).textContent = s.value === '' ? '' : 'VD: ' + String(p.sample[0]?.[s.value] || '(trống)').slice(0, 60); };
+      $$('[data-col]', d).forEach((s) => { example(s); s.onchange = () => example(s); });
+      $('#im-go', d).onclick = async () => {
+        const map = {};
+        $$('[data-col]', d).forEach((s) => { if (s.value !== '') map[s.dataset.col] = Number(s.value); });
+        const b = $('#im-go', d); b.disabled = true;
+        try {
+          const r = await send(map); d.close();
+          toast(`Đã nhập ${nf.format(r.orders)} đơn${r.skipped ? `, bỏ qua ${nf.format(r.skipped)} dòng thiếu mã đơn hoặc thời gian` : ''}`); after();
+        } catch (e) { alert(e.message); b.disabled = false; }
+      };
+    } catch (e) { toast(e.message, true); }
+  };
+  pick.click();
+}
+
 function noAccountNotice() {
-  return `<div class="panel empty">Chưa có tài khoản Shopee Affiliate nào. Vào <a href="#sp-accounts">Tài khoản Shopee</a> để thêm App ID &amp; Secret.</div>`;
+  return `<div class="panel empty">Chưa có tài khoản Shopee Affiliate nào. Vào <a href="#sp-accounts">Tài khoản Shopee</a> để thêm. Chưa có Open API vẫn dùng được ở chế độ thủ công.</div>`;
 }
 
 // ================= 1. Tài khoản Shopee + tạo link =================
@@ -50,16 +149,18 @@ async function renderSpAccounts() {
   const { links } = await api('/sp/links');
   view.innerHTML = `
   <div class="head"><div><h1>Tài khoản Shopee Affiliate</h1>
-    <p class="sub">Kết nối bằng Open API chính thức của Shopee Affiliate. Mỗi tài khoản cần App ID và Secret riêng.</p></div></div>
+    <p class="sub">Dùng Open API chính thức của Shopee Affiliate, hoặc chế độ thủ công nếu Shopee chưa cấp API cho bạn.</p></div></div>
   <div class="split">
     <section class="panel" style="flex:1 1 340px;max-width:440px;display:flex;flex-direction:column;gap:14px" aria-labelledby="sp-add-h">
       <h2 id="sp-add-h">Thêm tài khoản</h2>
-      <p class="small" style="margin:0;line-height:1.5">Lấy App ID &amp; Secret: đăng nhập <b>affiliate.shopee.vn</b> → mục <b>Open API</b> (cần đăng ký sử dụng API nếu chưa có).</p>
+      <label class="f">Cách dùng<select id="sp-mode"><option value="manual">Thủ công – chưa có API</option><option value="api">Tự động – có App ID &amp; Secret</option></select></label>
+      <p class="small" data-mode="manual" style="margin:0;line-height:1.5">Bạn tạo link và tải báo cáo trên web Shopee Affiliate, app lưu lại và thống kê. Khi được cấp API thì bấm <b>Thêm API</b>, dữ liệu vẫn giữ nguyên.</p>
+      <p class="small" data-mode="api" style="margin:0;line-height:1.5">Lấy App ID &amp; Secret: đăng nhập <b>affiliate.shopee.vn</b> → mục <b>Open API</b> (cần đăng ký sử dụng API nếu chưa có).</p>
       <label class="f">Tên gợi nhớ<input type="text" id="sp-name" placeholder="VD: Aff Mỹ phẩm"></label>
       <label class="f">Khu vực<select id="sp-region">${(sp.regions || ['vn']).map((r) => `<option value="${r}">${REGION_LABEL[r] || r}</option>`).join('')}</select></label>
-      <label class="f">App ID<input type="text" id="sp-appid" autocomplete="off"></label>
-      <label class="f">Secret<input type="password" id="sp-secret" autocomplete="new-password"></label>
-      <button class="btn primary" id="sp-add">Kiểm tra &amp; thêm</button>
+      <label class="f" data-mode="api">App ID<input type="text" id="sp-appid" autocomplete="off"></label>
+      <label class="f" data-mode="api">Secret<input type="password" id="sp-secret" autocomplete="new-password"></label>
+      <button class="btn primary" id="sp-add">Thêm tài khoản</button>
     </section>
     <section style="flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:12px" aria-labelledby="sp-list-h">
       <h2 id="sp-list-h">Tài khoản đã kết nối (${sp.accounts.length})</h2>
@@ -68,12 +169,12 @@ async function renderSpAccounts() {
         <th scope="col" class="num" style="width:12%">Đơn 30 ngày</th><th scope="col" class="num" style="width:16%">Hoa hồng 30 ngày</th>
         <th scope="col" style="width:12%">Đồng bộ</th><th scope="col" style="width:22%"><span class="sr">Thao tác</span></th></tr></thead><tbody>
         ${sp.accounts.map((a) => `<tr>
-          <th scope="row">${esc(a.name)}<div class="small">${REGION_LABEL[a.region] || a.region} · App ID ${esc(a.app_id)}</div></th>
+          <th scope="row">${esc(a.name)}<div class="small">${REGION_LABEL[a.region] || a.region} · ${a.manual ? 'Thủ công' : 'App ID ' + esc(a.app_id)}</div></th>
           <td>${a.status === 'ok' ? '<span class="tag ok">Hoạt động</span>' : `<span class="tag bad" title="${esc(a.last_error || '')}">Lỗi</span><div class="small" style="max-width:180px">${esc(a.last_error || '')}</div>`}</td>
           <td class="num">${nf.format(a.orders)}</td><td class="num">${vnd(a.commission)}</td>
           <td class="small">${a.last_synced_at ? fmtTime(a.last_synced_at) : 'Chưa'}</td>
-          <td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-spsync="${a.id}">Đồng bộ</button>
-            ${window.affDesktop ? `<button class="btn sm" data-spopen="${a.id}" data-region="${esc(a.region)}" data-name="${esc(a.name)}" title="Mở trình duyệt riêng của tài khoản này">Mở Shopee</button>` : ''}
+          <td><div class="row" style="gap:6px">${a.manual ? `<button class="btn sm" data-spimport="${a.id}">Nhập báo cáo</button><button class="btn sm" data-spcreds="${a.id}">Thêm API</button>` : `<button class="btn sm" data-spsync="${a.id}">Đồng bộ</button>`}
+            ${window.affDesktop ? `<button class="btn sm" data-spopen="${a.id}" title="Mở trình duyệt riêng của tài khoản này">Mở Shopee</button>` : ''}
             <button class="btn sm" data-spdel="${a.id}">Gỡ</button></div></td>
         </tr>`).join('')}</tbody></table></div>` : '<div class="panel empty">Chưa có tài khoản.</div>'}
 
@@ -102,26 +203,49 @@ async function renderSpAccounts() {
     </section>
   </div>`;
 
+  const showMode = () => $$('[data-mode]').forEach((el) => { el.style.display = el.dataset.mode === $('#sp-mode').value ? '' : 'none'; });
+  $('#sp-mode').onchange = showMode; showMode();
   $('#sp-add').onclick = async () => {
-    const btn = $('#sp-add'); btn.disabled = true; btn.textContent = 'Đang kiểm tra…';
+    const manual = $('#sp-mode').value === 'manual';
+    const btn = $('#sp-add'); btn.disabled = true; btn.textContent = manual ? 'Đang thêm…' : 'Đang kiểm tra…';
     try {
-      await api('/sp/accounts', { method: 'POST', body: { name: $('#sp-name').value, region: $('#sp-region').value, app_id: $('#sp-appid').value, secret: $('#sp-secret').value } });
-      toast('Đã thêm tài khoản – đang tải báo cáo đơn hàng'); renderSpAccounts();
-    } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = 'Kiểm tra & thêm'; }
+      await api('/sp/accounts', { method: 'POST', body: { manual, name: $('#sp-name').value, region: $('#sp-region').value, app_id: $('#sp-appid').value, secret: $('#sp-secret').value } });
+      toast(manual ? 'Đã thêm tài khoản thủ công' : 'Đã thêm tài khoản – đang tải báo cáo đơn hàng'); renderSpAccounts();
+    } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = 'Thêm tài khoản'; }
   };
   $('#ql-go').onclick = async () => {
     if (!sp.accounts.length) return toast('Thêm tài khoản Shopee trước', true);
+    const subIds = [1, 2, 3].map((i) => $('#ql-s' + i).value);
+    if (spAcc($('#ql-acc').value).manual) {
+      const url = $('#ql-url').value.trim();
+      if (!/^https?:\/\//.test(url)) return toast('Dán link sản phẩm hoặc shop Shopee trước', true);
+      if (await manualLink({ accountId: $('#ql-acc').value, url, subIds })) { toast('Đã lưu link'); renderSpAccounts(); }
+      return;
+    }
     try {
-      const r = await api('/sp/links', { method: 'POST', body: { account_id: $('#ql-acc').value, url: $('#ql-url').value, sub_ids: [1, 2, 3].map((i) => $('#ql-s' + i).value) } });
+      const r = await api('/sp/links', { method: 'POST', body: { account_id: $('#ql-acc').value, url: $('#ql-url').value, sub_ids: subIds } });
       $('#ql-out').innerHTML = `<div class="note row" style="justify-content:space-between"><a href="${esc(r.short_link)}" target="_blank" rel="noopener"><b>${esc(r.short_link)}</b></a><button class="btn sm" data-copy="${esc(r.short_link)}">Sao chép</button></div>`;
     } catch (e) { toast(e.message, true); }
   };
   view.onclick = async (e) => {
     const c = e.target.closest('[data-copy]'); if (c) return copyText(c.dataset.copy);
     const op = e.target.closest('[data-spopen]');
-    if (op) {
-      const dom = { vn: 'shopee.vn', sg: 'shopee.sg', my: 'shopee.com.my', th: 'shopee.co.th', ph: 'shopee.ph', id: 'shopee.co.id', tw: 'shopee.tw', br: 'shopee.com.br' }[op.dataset.region] || 'shopee.vn';
-      return window.affDesktop.openAccount('sp-' + op.dataset.spopen, op.dataset.name, `https://affiliate.${dom}/`);
+    if (op) return openShopee(spAcc(op.dataset.spopen));
+    const im = e.target.closest('[data-spimport]'); if (im) return importReport(im.dataset.spimport, renderSpAccounts);
+    const cr = e.target.closest('[data-spcreds]');
+    if (cr) {
+      const d = openDialog('Thêm API cho ' + spAcc(cr.dataset.spcreds).name, `<form id="cr-form" style="display:flex;flex-direction:column;gap:14px">
+        <label class="f">App ID<input type="text" id="cr-id" autocomplete="off"></label>
+        <label class="f">Secret<input type="password" id="cr-secret" autocomplete="new-password"></label>
+        <button class="btn primary">Kiểm tra &amp; chuyển sang tự động</button></form>`, 440);
+      $('#cr-form', d).onsubmit = async (ev) => {
+        ev.preventDefault();
+        try {
+          await api(`/sp/accounts/${cr.dataset.spcreds}/creds`, { method: 'POST', body: { app_id: $('#cr-id', d).value, secret: $('#cr-secret', d).value } });
+          d.close(); toast('Đã chuyển sang tự động – đang tải báo cáo đơn hàng'); renderSpAccounts();
+        } catch (err) { alert(err.message); }
+      };
+      return;
     }
     const s = e.target.closest('[data-spsync]');
     if (s) {
@@ -170,32 +294,55 @@ async function renderSpResearch() {
   await spLoadAccounts();
   if (!sp.accounts.length) { view.innerHTML = `<div><h1>Nghiên cứu sản phẩm</h1></div>${noAccountNotice()}`; return; }
   if (!research.acc) research.acc = String(sp.accounts[0].id);
+  const apiAccs = sp.accounts.filter((a) => !a.manual);
+  if (!apiAccs.length) research.tab = 'saved'; // tìm trong app cần API
+  if (!spAcc(research.acc) || (research.tab === 'search' && spAcc(research.acc).manual)) research.acc = String((apiAccs[0] || sp.accounts[0]).id);
   const savedRes = await api('/sp/products');
   sp.products = savedRes.products;
   const q = research.q;
 
   view.innerHTML = `
   <div class="head"><div><h1>Nghiên cứu sản phẩm</h1><p class="sub">Tìm sản phẩm có hoa hồng cao và bán chạy, lưu lại để làm video, lấy link affiliate.</p></div>
-    <div class="row"><button class="pill ${research.tab === 'search' ? 'on' : ''}" data-tab2="search">Tìm sản phẩm</button>
+    <div class="row">${apiAccs.length ? `<button class="pill ${research.tab === 'search' ? 'on' : ''}" data-tab2="search">Tìm sản phẩm</button>` : ''}
     <button class="pill ${research.tab === 'saved' ? 'on' : ''}" data-tab2="saved">Đã lưu (${sp.products.length})</button></div></div>
   <div id="rs-body"></div>`;
 
   const body = $('#rs-body');
   if (research.tab === 'saved') {
     const max = Math.max(1, ...sp.products.map((p) => (Number(p.commission) || 0) * Math.log10((Number(p.sales) || 0) + 10)));
-    body.innerHTML = sp.products.length ? `<div class="tablewrap"><table class="t" style="min-width:980px"><thead><tr>
+    body.innerHTML = `<form id="mp-form" class="panel" style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px">
+      <h2>Thêm sản phẩm bằng link</h2>
+      ${apiAccs.length ? '' : '<p class="small" style="margin:0">Chưa có API nên app chưa tự tìm được sản phẩm. Bạn tìm trên web Shopee rồi dán link vào đây.</p>'}
+      <label class="f">Link sản phẩm (link đầy đủ trên thanh địa chỉ)<input type="text" id="mp-url" placeholder="https://shopee.vn/ten-san-pham-i.123.456"></label>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+        <label class="f">Tên (bỏ trống = lấy từ link)<input type="text" id="mp-name"></label>
+        <label class="f">Giá (₫)<input type="text" inputmode="numeric" id="mp-price" placeholder="199.000"></label>
+        <label class="f">% hoa hồng<input type="text" inputmode="decimal" id="mp-rate" placeholder="8,5"></label>
+        <label class="f">Đã bán<input type="text" inputmode="numeric" id="mp-sales" placeholder="1200"></label>
+      </div>
+      <div class="row"><button class="btn primary">Lưu sản phẩm</button>${spAcc(research.acc).manual ? '<button type="button" class="btn" id="mp-open">Mở Shopee</button>' : ''}</div></form>` + (sp.products.length ? `<div class="tablewrap"><table class="t" style="min-width:980px"><thead><tr>
       <th scope="col" style="width:30%">Sản phẩm</th><th scope="col" class="num" style="width:9%">Giá</th><th scope="col" class="num" style="width:7%">% HH</th>
       <th scope="col" class="num" style="width:10%">HH / sp</th><th scope="col" class="num" style="width:8%">Đã bán</th><th scope="col" class="num" style="width:8%">Tiềm năng</th>
       <th scope="col" class="num" style="width:10%">Đơn của bạn (30n)</th><th scope="col" style="width:18%"><span class="sr">Thao tác</span></th></tr></thead>
       <tbody>${sp.products.map((p) => productRow(p, max, true)).join('')}</tbody></table></div>
       <div class="row" style="margin-top:8px"><label class="small" for="rs-acc2">Tạo link bằng tài khoản:</label><select id="rs-acc2" style="height:36px">${accountOptions(research.acc)}</select></div>`
-      : '<div class="panel empty">Chưa lưu sản phẩm nào. Vào "Tìm sản phẩm" và bấm Lưu.</div>';
+      : '<div class="panel empty">Chưa lưu sản phẩm nào.</div>');
+    $('#mp-open')?.addEventListener('click', () => openShopee(spAcc(research.acc)));
+    $('#mp-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const int = (id) => $(id).value.replace(/[.,\s₫đ]/g, '');
+      try {
+        await api('/sp/products', { method: 'POST', body: { manual: true, url: $('#mp-url').value, name: $('#mp-name').value,
+          price: int('#mp-price'), sales: int('#mp-sales'), rate: $('#mp-rate').value.replace(/[%\s]/g, '').replace(',', '.') } });
+        toast('Đã lưu sản phẩm'); renderSpResearch();
+      } catch (err) { toast(err.message, true); }
+    };
     $('#rs-acc2')?.addEventListener('change', (e) => { research.acc = e.target.value; });
   } else {
     body.innerHTML = `
     <form id="rs-form" class="panel" style="display:flex;flex-direction:column;gap:12px">
       <div class="row">
-        <label class="sr" for="rs-acc">Tài khoản</label><select id="rs-acc">${accountOptions(research.acc)}</select>
+        <label class="sr" for="rs-acc">Tài khoản</label><select id="rs-acc">${apiAccs.map((a) => `<option value="${a.id}" ${String(a.id) === research.acc ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
         <label class="sr" for="rs-kw">Từ khóa</label><input type="search" id="rs-kw" value="${esc(q.keyword)}" placeholder="Từ khóa: nồi chiên, serum, tai nghe…" style="flex:1 1 240px">
         <label class="sr" for="rs-list">Danh sách</label><select id="rs-list">
           <option value="0" ${q.listType === '0' ? 'selected' : ''}>Tất cả sản phẩm</option><option value="2" ${q.listType === '2' ? 'selected' : ''}>Đang bán chạy (Top performing)</option></select>
@@ -268,7 +415,7 @@ async function researchClick(e) {
       await api('/sp/products', { method: 'POST', body: find(b.dataset.save) });
       const it = research.items.find((x) => x.item_id === b.dataset.save); if (it) it.saved = true;
       toast('Đã lưu sản phẩm'); sp.products.push(find(b.dataset.save));
-      $$('[data-tab2]')[1].textContent = `Đã lưu (${sp.products.length})`;
+      $('[data-tab2="saved"]').textContent = `Đã lưu (${sp.products.length})`;
       drawResearch();
     }
     if (b.dataset.unsave) { await api(`/sp/products/${b.dataset.unsave}`, { method: 'DELETE' }); renderSpResearch(); }
@@ -278,6 +425,11 @@ async function researchClick(e) {
     }
     if (b.dataset.mklink) {
       const p = find(b.dataset.mklink);
+      if (spAcc(research.acc).manual) {
+        const link = await manualLink({ accountId: research.acc, url: p.product_link, itemId: p.item_id, subIds: ['affstudio', 'research'], name: p.name });
+        if (link) copyText(link);
+        return;
+      }
       b.disabled = true;
       const r = await api('/sp/links', { method: 'POST', body: { account_id: research.acc, url: p.product_link, item_id: p.item_id, sub_ids: ['affstudio', 'research'] } });
       b.disabled = false;
@@ -454,7 +606,18 @@ function drawVideoDetail() {
   };
   $('#vd-links').onclick = async () => {
     const b = $('#vd-links'); b.disabled = true; b.textContent = 'Đang tạo…';
-    try { await api(`/sp/videos/${v.id}/links`, { method: 'POST' }); toast('Đã tạo link theo dõi'); renderSpVideo(); }
+    try {
+      const r = await api(`/sp/videos/${v.id}/links`, { method: 'POST' });
+      if (r.manual) {
+        let n = 0;
+        for (const [i, t] of r.todo.entries()) {
+          if (!await manualLink({ accountId: v.account_id, url: t.url, itemId: t.item_id, videoId: v.id, subIds: r.sub_ids, name: t.name, step: `${i + 1}/${r.todo.length}` })) break;
+          n++;
+        }
+        toast(!r.todo.length ? 'Mọi sản phẩm đã có link theo dõi' : n === r.todo.length ? 'Đã lưu đủ link theo dõi' : `Đã lưu ${n}/${r.todo.length} link, bấm lại để làm tiếp`);
+      } else toast('Đã tạo link theo dõi');
+      renderSpVideo();
+    }
     catch (e) { toast(e.message, true); b.disabled = false; b.textContent = 'Tạo link theo dõi'; }
   };
 }
@@ -468,6 +631,7 @@ async function renderSpResults() {
   if (!sp.accounts.length) { view.innerHTML = `<div><h1>Kết quả Shopee Affiliate</h1></div>${noAccountNotice()}`; return; }
   const d = await api(`/sp/results?days=${spr.days}${spr.acc ? `&account_id=${spr.acc}` : ''}`);
   const c = d.kpi.current, p = d.kpi.previous;
+  const hasApi = sp.accounts.some((a) => !a.manual), manuals = sp.accounts.filter((a) => a.manual);
   const delta = (a, b) => {
     if (!b) return '<div class="d" style="color:var(--muted)">chưa có kỳ trước</div>';
     const r = ((a - b) / b) * 100;
@@ -480,11 +644,11 @@ async function renderSpResults() {
   const showDays = d.daily.length > 31 ? d.daily.slice(-31) : d.daily;
 
   view.innerHTML = `
-  <div class="head"><div><h1>Kết quả Shopee Affiliate</h1><p class="sub">Đơn hàng &amp; hoa hồng ước tính từ báo cáo chuyển đổi của Shopee · tự đồng bộ mỗi giờ</p></div>
+  <div class="head"><div><h1>Kết quả Shopee Affiliate</h1><p class="sub">Đơn hàng &amp; hoa hồng ước tính từ báo cáo của Shopee · ${[hasApi && 'tài khoản có API tự đồng bộ mỗi giờ', manuals.length && 'tài khoản thủ công cập nhật khi bạn nhập báo cáo'].filter(Boolean).join(', ')}</p></div>
     <div class="row">
       <label class="sr" for="spr-acc">Tài khoản</label><select id="spr-acc">${accountOptions(spr.acc, true)}</select>
       ${[7, 30, 90].map((n) => `<button class="pill ${spr.days === n ? 'on' : ''}" data-sdays="${n}">${n} ngày</button>`).join('')}
-      <button class="btn" id="spr-sync">Đồng bộ ngay</button><button class="btn" id="spr-csv">Xuất CSV</button>
+      ${hasApi ? '<button class="btn" id="spr-sync">Đồng bộ ngay</button>' : ''}${manuals.length ? '<button class="btn" id="spr-import">Nhập báo cáo</button>' : ''}<button class="btn" id="spr-csv">Xuất CSV</button>
     </div></div>
   <div class="cards">
     <div class="card"><div class="k">Hoa hồng ước tính</div><div class="v up" title="${vnd(c.commission)}">${money(c.commission)}</div>${delta(c.commission, p.commission)}</div>
@@ -539,9 +703,14 @@ async function renderSpResults() {
 
   $$('[data-sdays]').forEach((b) => b.addEventListener('click', () => { spr.days = Number(b.dataset.sdays); renderSpResults(); }));
   $('#spr-acc').onchange = (e) => { spr.acc = e.target.value; renderSpResults(); };
-  $('#spr-sync').onclick = async () => {
+  if (manuals.length) $('#spr-import').onclick = () => {
+    const chosen = manuals.find((a) => String(a.id) === spr.acc) || (manuals.length === 1 && manuals[0]);
+    if (!chosen) return toast('Chọn tài khoản thủ công ở ô bên cạnh trước khi nhập báo cáo', true);
+    importReport(chosen.id, renderSpResults);
+  };
+  if (hasApi) $('#spr-sync').onclick = async () => {
     const b = $('#spr-sync'); b.disabled = true; b.textContent = 'Đang đồng bộ…';
-    for (const a of sp.accounts) { try { await api(`/sp/accounts/${a.id}/sync`, { method: 'POST', body: {} }); } catch (e) { toast(`${a.name}: ${e.message}`, true); } }
+    for (const a of sp.accounts.filter((x) => !x.manual)) { try { await api(`/sp/accounts/${a.id}/sync`, { method: 'POST', body: {} }); } catch (e) { toast(`${a.name}: ${e.message}`, true); } }
     renderSpResults();
   };
   $('#spr-csv').onclick = () => {

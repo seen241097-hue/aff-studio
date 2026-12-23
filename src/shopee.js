@@ -57,6 +57,7 @@ async function gql(creds, query) {
 function credsOf(accountId) {
   const a = db.prepare('SELECT * FROM sp_accounts WHERE id=?').get(accountId);
   if (!a) throw new ShopeeError('Không tìm thấy tài khoản Shopee', 'not_found');
+  if (!a.app_id) throw new ShopeeError('Tài khoản này đang ở chế độ thủ công (chưa có Open API), nên không dùng được chức năng tự động', 'manual');
   return { id: a.id, appId: a.app_id, secret: decrypt(a.secret), region: a.region };
 }
 
@@ -145,6 +146,8 @@ async function syncAccount(accountId, days) {
     VALUES (@account_id,@conversion_key,@purchase_time,@click_time,@order_id,@order_status,@item_id,@item_name,@image_url,@shop_name,@qty,@amount,@commission,@utm_content,@updated_at)
     ON CONFLICT(account_id, conversion_key) DO UPDATE SET order_status=excluded.order_status, commission=excluded.commission,
       amount=excluded.amount, qty=excluded.qty, updated_at=excluded.updated_at`);
+  // Tài khoản từng nhập báo cáo CSV rồi mới có API: đơn lấy từ API thay cho đơn CSV, tránh tính hai lần
+  const dropCsv = db.prepare(`DELETE FROM sp_orders WHERE account_id=? AND order_id=? AND conversion_key LIKE 'csv:%'`);
   let scrollId = '';
   let total = 0;
   let minimal = false;
@@ -164,6 +167,7 @@ async function syncAccount(accountId, days) {
         const base = String(n.conversionId || n.checkoutId || '');
         const orders = n.orders?.length ? n.orders : [{ orderId: base, orderStatus: null, items: [] }];
         for (const o of orders) {
+          if (o.orderId != null) dropCsv.run(accountId, String(o.orderId));
           const items = o.items?.length ? o.items : [null];
           for (const it of items) {
             up.run({
@@ -196,7 +200,7 @@ async function syncAccount(accountId, days) {
 }
 
 async function syncAll() {
-  for (const a of db.prepare('SELECT id FROM sp_accounts').all()) {
+  for (const a of db.prepare(`SELECT id FROM sp_accounts WHERE app_id<>''`).all()) {
     try { await syncAccount(a.id); } catch (e) {
       db.prepare(`UPDATE sp_accounts SET status='error', last_error=? WHERE id=?`).run(e.message, a.id);
       log(`Đồng bộ tài khoản #${a.id} lỗi: ${e.message}`);
@@ -221,9 +225,20 @@ function addAccount({ name, region, app_id, secret }) {
     .run(name, region, app_id, encrypt(secret), Date.now()).lastInsertRowid;
 }
 
+// Tài khoản thủ công: chưa có Open API, app_id và secret để trống
+function addManualAccount({ name, region }) {
+  return db.prepare(`INSERT INTO sp_accounts (name, region, app_id, secret, created_at) VALUES (?,?,'','',?)`)
+    .run(name, region, Date.now()).lastInsertRowid;
+}
+
+function setCreds(id, { app_id, secret }) {
+  db.prepare(`UPDATE sp_accounts SET app_id=?, secret=?, status='ok', last_error=NULL, last_synced_at=NULL WHERE id=?`)
+    .run(app_id, encrypt(secret), id);
+}
+
 const newVideoCode = () => 'V' + randomToken(6).replace(/[^A-Za-z0-9]/g, '').slice(0, 7).toUpperCase().padEnd(7, 'X');
 
 module.exports = {
-  REGIONS, ShopeeError, searchProducts, generateShortLink, syncAccount, syncAll, start, testCreds, addAccount,
+  REGIONS, ShopeeError, searchProducts, generateShortLink, syncAccount, syncAll, start, testCreds, addAccount, addManualAccount, setCreds,
   credsOf, newVideoCode, cleanSubIds,
 };

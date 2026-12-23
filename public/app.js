@@ -603,7 +603,7 @@ async function renderOverview() {
   <div class="head"><div><h1>Tổng quan</h1><p class="sub">Tình hình tất cả tài khoản TikTok và Shopee Affiliate.</p></div></div>
   ${!st.tiktok.n && !st.shopee.n ? `<div class="panel" style="display:flex;flex-direction:column;gap:12px">
     <h2>Bắt đầu</h2>
-    <p style="margin:0;line-height:1.6">1. <b>Shopee:</b> vào <a href="#sp-accounts">Tài khoản &amp; link</a> để thêm App ID &amp; Secret của Shopee Affiliate.<br>
+    <p style="margin:0;line-height:1.6">1. <b>Shopee:</b> vào <a href="#sp-accounts">Tài khoản &amp; link</a> để thêm tài khoản Shopee Affiliate (chưa có API vẫn dùng được).<br>
     2. <b>TikTok:</b> vào <a href="#settings">Cài đặt</a> điền khóa app TikTok, rồi <a href="#accounts">kết nối tài khoản</a>.</p>
     ${window.affDesktop && !cfgR.demo ? '<div><button class="btn" id="ov-demo">Mở bản dùng thử với dữ liệu mẫu</button></div>' : ''}
   </div>` : ''}

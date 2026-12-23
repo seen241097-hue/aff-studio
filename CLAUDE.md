@@ -41,6 +41,7 @@ src/server.js          Express: đăng nhập, /auto-login, OAuth TikTok, API /a
 src/tiktok.js          Token (mã hóa), refresh, user info, creator_info, đăng video theo khúc, status, video list
 src/scheduler.js       Mỗi 30 giây: đăng bài đến hạn, kiểm tra trạng thái. Mỗi giờ: đồng bộ số liệu
 src/shopee.js          Client GraphQL có ký SHA256 (appId+ts+body+secret); có truy vấn dự phòng tối giản
+src/shopee-import.js   Đọc báo cáo CSV cho tài khoản Shopee thủ công (đoán cột, người dùng xác nhận)
 src/shopee-routes.js   /api/sp/* (accounts, search, products, links, videos, results)
 src/db.js              Lược đồ SQLite, giao dịch db.transaction(fn)(), migration nhỏ (ALTER)
 src/crypto.js          AES-256-GCM cho token/secret, ký cookie phiên
@@ -74,6 +75,7 @@ build-res/icon.ico     Icon cho bản Windows
   - Đã tạo Sandbox "AFF Studio Test".
   - **Chưa gửi duyệt**: còn chờ người dùng thêm Target users, dán khóa Sandbox vào app, thử kết nối rồi quay video demo.
 - Shopee: dùng được ngay khi có App ID và Secret thật. Một số trường chi tiết của `conversionReport` chưa được kiểm chứng với API thật, nên code có truy vấn dự phòng.
+- Shopee chế độ thủ công (tài khoản có `app_id` rỗng) dành cho lúc chưa được cấp Open API. Tên cột CSV mới chỉ đoán, chưa đối chiếu với file báo cáo thật. Đơn nhập từ CSV có `conversion_key` bắt đầu bằng `csv:` và bị thay bằng đơn API khi tài khoản có API.
 - Việc nên làm tiếp:
   - Hỗ trợ người dùng hoàn tất Sandbox và video demo.
   - Kiểm tra trường báo cáo Shopee với tài khoản thật.
