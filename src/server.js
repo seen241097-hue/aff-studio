@@ -84,6 +84,46 @@ app.post('/logout', (req, res) => {
   res.redirect('/login');
 });
 
+// ---------- TikTok trả kết quả kết nối về ----------
+// Phải nằm TRƯỚC lớp kiểm tra đăng nhập: app Windows mở trang TikTok bằng trình duyệt mặc định, nơi không có phiên AFF Studio.
+// An toàn vì state ngẫu nhiên, dùng một lần, hết hạn sau 15 phút và chỉ được tạo từ phiên đã đăng nhập.
+
+function oauthPage({ ok, err }) {
+  const e = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AFF Studio</title>
+<link rel="stylesheet" href="/style.css"></head><body style="display:grid;place-items:center;min-height:100vh;margin:0;padding:16px;background:var(--bg);color:var(--ink)">
+<main class="panel" style="max-width:460px;text-align:center"><h1 style="font-size:22px">${ok ? 'Đã kết nối ' + e(ok) : 'Chưa kết nối được'}</h1>
+<p style="line-height:1.6">${ok ? 'Bạn có thể đóng trang này và quay lại AFF Studio.' : e(err)}</p></main></body></html>`;
+}
+
+app.get('/auth/tiktok/callback', async (req, res) => {
+  const { code, state, error, error_description } = req.query;
+  const finish = (r) => {
+    if (isLoggedIn(req)) return res.redirect('/#accounts?' + new URLSearchParams(r));
+    res.status(r.ok ? 200 : 400).send(oauthPage(r));
+  };
+  const st = state && db.prepare('DELETE FROM oauth_states WHERE state=? RETURNING created_at, verifier').get(String(state));
+  if (!st || Date.now() - st.created_at > 15 * 60e3) return finish({ err: 'Phiên kết nối đã hết hạn hoặc đã dùng rồi. Hãy quay lại AFF Studio và bấm kết nối lại.' });
+  if (error) return finish({ err: String(error_description || error) });
+  try {
+    const t = await tt.exchangeCode(String(code), st.verifier);
+    const u = await tt.userInfoWithToken(t.access_token);
+    const existing = db.prepare('SELECT id FROM accounts WHERE open_id=?').get(t.open_id);
+    let id = existing?.id;
+    if (!id) {
+      id = db.prepare(`INSERT INTO accounts (open_id, created_at) VALUES (?,?)`).run(t.open_id, Date.now()).lastInsertRowid;
+    }
+    db.prepare(`UPDATE accounts SET username=?, display_name=?, avatar_url=?, follower_count=?, likes_count=?, video_count=? WHERE id=?`)
+      .run(u.username || null, u.display_name || null, u.avatar_url || null, u.follower_count || 0, u.likes_count || 0, u.video_count || 0, id);
+    tt.saveTokens(id, t);
+    scheduler.syncAccount(id).catch(() => {});
+    finish({ ok: u.display_name || u.username || 'tài khoản' });
+  } catch (e) {
+    console.error('OAuth lỗi:', e);
+    finish({ err: 'Không kết nối được: ' + e.message });
+  }
+});
+
 app.use((req, res, next) => {
   if (isLoggedIn(req)) return next();
   if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Chưa đăng nhập' });
@@ -109,30 +149,6 @@ app.get('/auth/tiktok', (req, res) => {
   const verifier = tt.newVerifier();
   db.prepare('INSERT INTO oauth_states (state, created_at, verifier) VALUES (?,?,?)').run(state, Date.now(), verifier);
   res.redirect(tt.authorizeUrl(state, verifier));
-});
-
-app.get('/auth/tiktok/callback', async (req, res) => {
-  const { code, state, error, error_description } = req.query;
-  const st = state && db.prepare('DELETE FROM oauth_states WHERE state=? RETURNING created_at, verifier').get(String(state));
-  if (!st || Date.now() - st.created_at > 15 * 60e3) return res.redirect('/#accounts?err=' + encodeURIComponent('Phiên kết nối không hợp lệ, hãy thử lại'));
-  if (error) return res.redirect('/#accounts?err=' + encodeURIComponent(error_description || error));
-  try {
-    const t = await tt.exchangeCode(String(code), st.verifier);
-    const u = await tt.userInfoWithToken(t.access_token);
-    const existing = db.prepare('SELECT id FROM accounts WHERE open_id=?').get(t.open_id);
-    let id = existing?.id;
-    if (!id) {
-      id = db.prepare(`INSERT INTO accounts (open_id, created_at) VALUES (?,?)`).run(t.open_id, Date.now()).lastInsertRowid;
-    }
-    db.prepare(`UPDATE accounts SET username=?, display_name=?, avatar_url=?, follower_count=?, likes_count=?, video_count=? WHERE id=?`)
-      .run(u.username || null, u.display_name || null, u.avatar_url || null, u.follower_count || 0, u.likes_count || 0, u.video_count || 0, id);
-    tt.saveTokens(id, t);
-    scheduler.syncAccount(id).catch(() => {});
-    res.redirect('/#accounts?ok=' + encodeURIComponent(u.display_name || u.username || 'tài khoản'));
-  } catch (e) {
-    console.error('OAuth lỗi:', e);
-    res.redirect('/#accounts?err=' + encodeURIComponent('Không kết nối được: ' + e.message));
-  }
 });
 
 // ---------- API: Shopee Affiliate ----------

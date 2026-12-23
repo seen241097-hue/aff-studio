@@ -89,6 +89,24 @@ function route() {
 }
 window.addEventListener('hashchange', route);
 
+// App Windows kết nối TikTok ở trình duyệt ngoài: khi người dùng quay lại thì cập nhật danh sách tài khoản
+let waitingOauth = null;
+document.addEventListener('click', (e) => {
+  if (!window.affDesktop || !e.target.closest('a[href="/auth/tiktok"]') || !state.config?.tiktokEnabled) return;
+  waitingOauth = JSON.stringify(state.accounts.map((a) => [a.id, a.status, a.refresh_expires_at]));
+  toast('Đang mở trang TikTok trên trình duyệt. Cấp quyền xong thì quay lại đây.');
+});
+window.addEventListener('focus', async () => {
+  if (!waitingOauth) return;
+  try {
+    const { accounts } = await api('/accounts');
+    if (!waitingOauth || JSON.stringify(accounts.map((a) => [a.id, a.status, a.refresh_expires_at])) === waitingOauth) return;
+    waitingOauth = null;
+    toast('Đã kết nối tài khoản TikTok');
+    if (location.hash.startsWith('#accounts')) route();
+  } catch {}
+});
+
 // ================= 1. Tài khoản =================
 
 let accFilter = { group: 'all', q: '' };

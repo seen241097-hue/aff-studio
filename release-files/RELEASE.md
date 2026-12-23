@@ -8,6 +8,7 @@ Lần đầu mở, Windows có thể hiện "Windows protected your PC". Bấm *
 
 ## Có gì trong bản này
 
+- **Sửa lỗi (1.2.1):** kết nối TikTok không hoàn tất trong app Windows. Trang TikTok giờ mở bằng trình duyệt mặc định, cấp quyền xong thì quay lại app.
 - **Mới (1.2.0): dùng Shopee Affiliate không cần Open API.** Thêm sản phẩm bằng link, dán link affiliate tạo trên web Shopee, nhập báo cáo đơn hàng từ file CSV. Khi được cấp API thì chuyển sang tự động, giữ nguyên dữ liệu.
 - **Sửa lỗi (1.1.3):** khóa TikTok và mật khẩu vừa đổi trong Cài đặt có tác dụng ngay sau "Lưu & khởi động lại".
 - **Sửa lỗi (1.1.2):** không còn báo "Object has been destroyed" khi mở lại app từ khay hoặc biểu tượng.

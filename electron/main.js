@@ -79,9 +79,12 @@ function createWindow(cfg) {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => {
-    // Kết nối TikTok (OAuth) diễn ra ngay trong cửa sổ, các trang khác mở ngoài
-    const ok = url.startsWith(baseUrl) || /^https:\/\/(www\.)?tiktok\.com\/v2\/auth\//.test(url) || url.startsWith('http://127.0.0.1:4000/');
+    const ok = url.startsWith(baseUrl) || url.startsWith('http://127.0.0.1:4000/');
     if (!ok) { e.preventDefault(); shell.openExternal(url); }
+  });
+  // Kết nối TikTok (OAuth) làm trọn trong trình duyệt mặc định: có sẵn phiên TikTok, đăng nhập bằng Google/QR được
+  win.webContents.on('will-redirect', (e, url) => {
+    if (/^https:\/\/(www\.)?tiktok\.com\//.test(url)) { e.preventDefault(); shell.openExternal(url); }
   });
 
   win.on('close', (e) => {

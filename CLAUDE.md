@@ -38,6 +38,7 @@ electron/preload.js    window.affDesktop (openAccount, clearAccount, openDemo, r
 src/main.js            Điểm vào khi chạy bằng dòng lệnh (CLI)
 src/config.js          Đọc .env (CLI) hoặc %APPDATA%/AFF Studio/cau-hinh.txt (app); AFF_DATA_DIR do Electron đặt
 src/server.js          Express: đăng nhập, /auto-login, OAuth TikTok, API /api/*, /api/status, /api/settings
+                       /auth/tiktok/callback nằm trước lớp kiểm tra đăng nhập vì OAuth chạy ở trình duyệt ngoài
 src/tiktok.js          Token (mã hóa), refresh, user info, creator_info, đăng video theo khúc, status, video list
 src/scheduler.js       Mỗi 30 giây: đăng bài đến hạn, kiểm tra trạng thái. Mỗi giờ: đồng bộ số liệu
 src/shopee.js          Client GraphQL có ký SHA256 (appId+ts+body+secret); có truy vấn dự phòng tối giản
