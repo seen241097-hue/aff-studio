@@ -164,10 +164,10 @@ function handleShopee(req, res, body) {
   spReply(res, null, [{ message: 'Unsupported query in demo' }]);
 }
 
-const scriptSample = (images) => ({ hooks: ['Bếp hết chỗ để khăn giấy?', 'Treo một phát là gọn', 'Nhà đông khách nhớ xem'], scenes: [
-    { shot: `Quay mặt bếp bừa bộn (bản mẫu, đã nhận ${images} ảnh)`, voice: 'Bếp nhà bạn có hay thiếu chỗ để khăn giấy không?', seconds: 4 },
-    { shot: 'Cận cảnh treo sản phẩm lên tường', voice: 'Loại này treo thẳng lên tường, rút một tay là được.', seconds: 5 },
-    { shot: 'Dùng ảnh sản phẩm', voice: 'Ai thấy hợp thì xem giá trong giỏ nha.', seconds: 4 }],
+const scriptSample = (images) => ({ facts: ['Có móc treo tường', 'Một thùng nhiều gói'], price: 99000, images: Array.from({ length: images }, (_, i) => ({ image: i + 1, score: 9 - i * 3, note: i ? 'Nhiều chữ quảng cáo' : 'Rõ sản phẩm, hợp cảnh mở đầu' })), hooks: ['Bếp hết chỗ để khăn giấy?', 'Treo một phát là gọn', 'Nhà đông khách nhớ xem'], scenes: [
+    { shot: `Quay mặt bếp bừa bộn (bản mẫu, đã nhận ${images} ảnh)`, voice: 'Bếp nhà bạn có hay thiếu chỗ để khăn giấy không?', seconds: 4, image: images ? 1 : 0, prompt: 'A woman in a small Vietnamese kitchen looks at a cluttered counter, slow push-in, soft daylight, vertical 9:16. Keep the product exactly as in the photo, no added text.' },
+    { shot: 'Cận cảnh treo sản phẩm lên tường', voice: 'Loại này treo thẳng lên tường, rút một tay là được.', seconds: 5, image: images > 1 ? 2 : 0, prompt: 'Close-up of a hand hanging the product on a wall hook, static camera, vertical 9:16.' },
+    { shot: 'Dùng ảnh sản phẩm', voice: 'Ai thấy hợp thì xem giá trong giỏ nha.', seconds: 4, image: images ? 1 : 0, prompt: '' }],
     caption: 'Góc bếp gọn hơn với khăn giấy treo tường.', hashtags: ['#giadung', '#donnhadontet', '#gocbep'] });
 
 const server = http.createServer(async (req, res) => {

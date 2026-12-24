@@ -170,24 +170,47 @@ ipcMain.handle('grab-open', (e, url) => {
   grabWin.loadURL(url).catch(() => {}); // lỗi mạng đã hiện ngay trong cửa sổ
   return true;
 });
-const GRAB_JS = `(() => {
-  const out = new Map();
-  const add = (u, area) => {
+const GRAB_JS = `(async (scroll) => {
+  if (scroll) { // cuộn một lượt để trang tải đủ ảnh và mô tả
+    for (let y = 0, n = 0; y < document.documentElement.scrollHeight && n < 12; y += innerHeight, n++) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 150)); }
+    scrollTo(0, 0);
+  }
+  const main = new Map(), other = new Map();
+  const add = (u, area, linked) => {
     if (!/^https:/.test(u || '')) return;
     if (/susercontent\\.com/.test(u)) { u = u.replace(/@resize[^/?]*/, '').replace(/_tn$/, ''); area = Math.max(area, 90000); }
-    if (area >= 40000 && !/\\.svg/.test(u)) out.set(u, Math.max(area, out.get(u) || 0));
+    if (area < 40000 || /\\.svg/.test(u)) return;
+    const key = u.split(/[~?]/)[0]; // cùng một ảnh ở nhiều cỡ: giữ cỡ lớn nhất
+    if (main.has(key)) linked = false;
+    const map = linked ? other : main, old = map.get(key);
+    if (!linked) other.delete(key);
+    if (!old || area > old.area) map.set(key, { u, area });
   };
   const meta = (p) => document.querySelector('meta[property="' + p + '"]')?.content || '';
-  add(meta('og:image'), 1e7);
-  for (const i of document.images) if (i.getBoundingClientRect().width >= 40) add(i.currentSrc || i.src, i.naturalWidth * i.naturalHeight);
-  return { title: (document.querySelector('h1')?.innerText || meta('og:title') || '').trim().slice(0, 300), images: [...out.keys()].slice(0, 40) };
-})()`;
-ipcMain.handle('grab-read', async () => {
+  for (const i of document.images) {
+    if (i.getBoundingClientRect().width < 40 || i.closest('header, footer, nav')) continue;
+    add(i.currentSrc || i.src, i.naturalWidth * i.naturalHeight, !!i.closest('a[href*="/product"], a[href*="-i."]')); // ảnh gắn link thường là sản phẩm khác
+  }
+  add(meta('og:image'), 160000, false);
+  // Bỏ phần đánh giá của khách, chỉ lấy thông tin sản phẩm
+  const t = (document.body?.innerText || '').replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n');
+  const at = (re, from) => { const m = t.slice(from).search(re); return m < 0 ? -1 : m + from; };
+  const review = at(/\\n(đánh giá của khách|đánh giá sản phẩm|customer reviews|product reviews|đánh giá \\()/i, 0);
+  const about = review < 0 ? -1 : at(/\\n(giới thiệu về sản phẩm|mô tả sản phẩm|chi tiết sản phẩm|about this product|product description|product details)/i, review + 10);
+  const text = review < 0 ? t.slice(0, 7000) : t.slice(0, Math.min(review, 3000)) + (about < 0 ? '' : t.slice(about, about + 4000));
+  return { url: location.href, page: document.title, title: (document.querySelector('h1')?.innerText || meta('og:title') || '').trim().slice(0, 300),
+    images: [...main.values(), ...other.values()].map((x) => x.u).slice(0, 40), own: main.size, text };
+})`;
+ipcMain.handle('grab-read', async (e, scroll) => {
   if (!grabWin || grabWin.isDestroyed()) return null;
   try {
-    const r = await grabWin.webContents.executeJavaScript(GRAB_JS);
-    return { title: String(r?.title || '').slice(0, 300), images: (Array.isArray(r?.images) ? r.images : []).filter((u) => typeof u === 'string' && u.startsWith('https://')).slice(0, 40) };
-  } catch { return null; }
+    const r = await grabWin.webContents.executeJavaScript(`${GRAB_JS}(${scroll === true})`);
+    const str = (v, n) => String(v || '').slice(0, n);
+    // Trang đăng nhập hoặc xác minh: để người dùng tự làm
+    const blocked = /login|signin|passport|captcha|verify/i.test(str(r?.url, 2000).split('?')[0]) || /security check|captcha|xác minh|đăng nhập|log ?in/i.test(str(r?.page, 300)) || !ALLOWED_START.test(str(r?.url, 2000));
+    const images = (Array.isArray(r?.images) ? r.images : []).filter((u) => typeof u === 'string' && u.startsWith('https://')).slice(0, 40);
+    return { title: str(r?.title, 300), images, own: Math.min(Number(r?.own) || 0, images.length), text: str(r?.text, 7000), blocked };
+  } catch { return null; } // trang đang chuyển
 });
 ipcMain.handle('grab-close', () => { grabWin?.close(); });
 

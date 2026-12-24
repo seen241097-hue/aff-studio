@@ -69,10 +69,11 @@ r.post('/vclip', wrap(async (req, res) => { await vclip.saveSettings(req.body ||
 // ---------- Kịch bản AI ----------
 r.get('/ai', wrap((req, res) => res.json(ai.settings())));
 r.post('/ai', wrap(async (req, res) => { await ai.saveKey(req.body || {}); res.json(ai.settings()); }));
-r.post('/projects/:id/script-prompt', wrap((req, res) => res.json({ prompt: ai.chatPrompt(project(req.params.id), req.body || {}) })));
+const aiImages = (pid) => db.prepare(`SELECT id, filename FROM studio_files WHERE project_id=? AND kind='image' ORDER BY id LIMIT ?`).all(pid, ai.MAX_IMAGES).map((f) => ({ id: f.id, path: path.join(dir, f.filename) }));
+r.post('/projects/:id/script-prompt', wrap((req, res) => { const p = project(req.params.id); res.json({ prompt: ai.chatPrompt(p, req.body || {}, aiImages(p.id).length) }); }));
 const saveScript = (pid, s) => db.prepare('UPDATE studio_projects SET script=?, updated_at=? WHERE id=?').run(JSON.stringify(s), Date.now(), pid);
 r.post('/projects/:id/script-paste', wrap((req, res) => {
-  const p = project(req.params.id), script = ai.parse(req.body.text);
+  const p = project(req.params.id), script = ai.parse(req.body.text, aiImages(p.id).map((x) => x.id));
   saveScript(p.id, script);
   res.json({ script });
 }));
@@ -80,7 +81,7 @@ r.post('/projects/:id/script', wrap((req, res) => {
   const p = project(req.params.id), o = req.body || {};
   if (!ai.settings()[o.provider]) throw bad('Chưa có khóa API cho AI đang chọn');
   if (p.name === 'Sản phẩm mới') throw bad('Hãy điền tên sản phẩm trước');
-  const images = db.prepare(`SELECT filename FROM studio_files WHERE project_id=? AND kind='image' ORDER BY id LIMIT 3`).all(p.id).map((f) => path.join(dir, f.filename));
+  const images = aiImages(p.id);
   startJob(p.id, 'script', async (job) => { saveScript(p.id, await ai.write(p, o, images, job)); return null; });
   res.json({ job: jobOf(p.id) });
 }));

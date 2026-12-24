@@ -1,6 +1,6 @@
 {
   "name": "aff-studio",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "AFF Studio – quản lý nhiều tài khoản TikTok, lên lịch đăng video và phân tích kết quả qua API chính thức",
   "main": "electron/main.js",
   "private": true,

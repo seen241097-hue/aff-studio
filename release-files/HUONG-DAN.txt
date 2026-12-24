@@ -45,8 +45,11 @@
   + TikTok Shop: xuất danh sách từ công cụ số liệu như FastMoss, Kalodata.
   + Nhập lại sau vài ngày để thấy sản phẩm nào đang tăng nhanh.
 - Tài khoản > "Chi tiết": xem điểm, số liệu và gợi ý cho từng tài khoản TikTok.
-- Làm video: dán link sản phẩm, bấm "Tạo video mới", rồi làm lần lượt:
-  1. Sản phẩm: bấm "Lấy ảnh từ link", trang sản phẩm mở ra thì bấm "Đọc ảnh
+- Làm video, cách nhanh: dán link sản phẩm rồi bấm "AI tự làm từ link". AI đọc
+  trang, chấm ảnh, viết kịch bản và prompt. Cần khóa AI (xem bước 2). Trang hỏi
+  đăng nhập hay xác minh thì tự làm trong cửa sổ đó, app không giữ mật khẩu.
+- Làm video từng bước: bấm "Tự làm từng bước", rồi làm lần lượt:
+  1. Sản phẩm: bấm "Chọn ảnh từ link", trang sản phẩm mở ra thì bấm "Đọc ảnh
      trên trang" và chọn ảnh. Cũng có thể kéo thả hoặc dán ảnh.
   2. Kịch bản: ghi điểm nổi bật của sản phẩm, bấm "AI viết kịch bản" (cần
      khóa API Gemini, có bậc miễn phí, hoặc khóa Claude trả phí) hoặc "Dùng chatbot miễn phí" để chép
