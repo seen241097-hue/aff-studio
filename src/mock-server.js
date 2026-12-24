@@ -164,6 +164,12 @@ function handleShopee(req, res, body) {
   spReply(res, null, [{ message: 'Unsupported query in demo' }]);
 }
 
+const scriptSample = (images) => ({ hooks: ['Bếp hết chỗ để khăn giấy?', 'Treo một phát là gọn', 'Nhà đông khách nhớ xem'], scenes: [
+    { shot: `Quay mặt bếp bừa bộn (bản mẫu, đã nhận ${images} ảnh)`, voice: 'Bếp nhà bạn có hay thiếu chỗ để khăn giấy không?', seconds: 4 },
+    { shot: 'Cận cảnh treo sản phẩm lên tường', voice: 'Loại này treo thẳng lên tường, rút một tay là được.', seconds: 5 },
+    { shot: 'Dùng ảnh sản phẩm', voice: 'Ai thấy hợp thì xem giá trong giỏ nha.', seconds: 4 }],
+    caption: 'Góc bếp gọn hơn với khăn giấy treo tường.', hashtags: ['#giadung', '#donnhadontet', '#gocbep'] });
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const p = url.pathname;
@@ -176,14 +182,21 @@ const server = http.createServer(async (req, res) => {
     if ((req.headers['x-api-key'] || req.headers.authorization?.replace('Bearer ', '')) !== 'demo') return json(res, 401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
     if (p.endsWith('models')) return json(res, 200, { data: [], has_more: false, first_id: null, last_id: null });
     const b = JSON.parse(body.toString()), images = b.messages[0].content.filter((c) => c.type === 'image').length;
-    const out = { hooks: ['Bếp hết chỗ để khăn giấy?', 'Treo một phát là gọn', 'Nhà đông khách nhớ xem'], scenes: [
-      { shot: `Quay mặt bếp bừa bộn (bản mẫu, đã nhận ${images} ảnh)`, voice: 'Bếp nhà bạn có hay thiếu chỗ để khăn giấy không?', seconds: 4 },
-      { shot: 'Cận cảnh treo sản phẩm lên tường', voice: 'Loại này treo thẳng lên tường, rút một tay là được.', seconds: 5 },
-      { shot: 'Dùng ảnh sản phẩm', voice: 'Ai thấy hợp thì xem giá trong giỏ nha.', seconds: 4 }],
-      caption: 'Góc bếp gọn hơn với khăn giấy treo tường.', hashtags: ['#giadung', '#donnhadontet', '#gocbep'] };
+    const out = scriptSample(images);
     await new Promise((ok) => setTimeout(ok, 700));
     return json(res, 200, { id: 'msg_demo', type: 'message', role: 'assistant', model: b.model, stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
       content: [{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text: JSON.stringify(out) }] });
+  }
+
+  // Gemini giả lập: khóa "demo"; khóa "hetluot" thì bản chính báo hết lượt, bản Lite vẫn chạy; "hetsach" thì cả hai đều hết
+  if (p.startsWith('/gemini/v1beta/models')) {
+    const key = req.headers['x-goog-api-key'];
+    if (!['demo', 'hetluot', 'hetsach'].includes(key)) return json(res, 400, { error: { code: 400, message: 'API key not valid.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } });
+    if (req.method === 'GET') return json(res, 200, { models: [] });
+    if (key === 'hetsach' || (key === 'hetluot' && !p.includes('lite'))) return json(res, 429, { error: { code: 429, message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } });
+    const images = JSON.parse(body.toString()).contents[0].parts.filter((x) => x.inlineData).length;
+    await new Promise((ok) => setTimeout(ok, 700));
+    return json(res, 200, { candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text: 'nghĩ', thought: true }, { text: JSON.stringify(scriptSample(images)) }] } }] });
   }
 
   // Vclip giả lập: khóa "demo", trả về tiếng bíp dài theo số ký tự

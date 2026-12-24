@@ -1,7 +1,7 @@
 // AFF Studio – Làm video: link sản phẩm → ảnh → dựng video / AIdancing → giọng Vclip → xuất
 'use strict';
 
-const st_ = { id: null, project: null, files: [], data: null, mode: 'edit', vclip: { hasKey: false, voices: [] }, ai: { hasKey: false }, timer: null, save: null, busy: false };
+const st_ = { id: null, project: null, files: [], data: null, mode: 'edit', vclip: { hasKey: false, voices: [] }, ai: {}, timer: null, save: null, busy: false };
 const AID = [
   ['264', 'Unbox POV', 'Mở hộp, cầm sản phẩm. Sửa được lời thoại và chọn giọng.'],
   ['209', 'Bán Hàng - Gia Dụng', 'Nhân vật giới thiệu đồ gia dụng, AI tự viết lời.'],
@@ -48,7 +48,7 @@ async function renderStudio() {
   };
 }
 
-const ST_DEFAULT = { items: [], fit: 'cover', clip_volume: null, music_volume: 0.15, music_id: null, voice_id: null, script: '', caption: true, heading: '', speed: 1, vclip_voice: '', ai: { seconds: 20, style: 'daily', notes: '' } };
+const ST_DEFAULT = { items: [], fit: 'cover', clip_volume: null, music_volume: 0.15, music_id: null, voice_id: null, script: '', caption: true, heading: '', speed: 1, vclip_voice: '', ai: { provider: 'gemini', seconds: 20, style: 'daily', notes: '' } };
 
 async function renderStudioProject() {
   const id = st_.id;
@@ -67,9 +67,10 @@ async function renderStudioProject() {
     <div class="row"><button class="btn primary" id="st-grab">Lấy ảnh từ link</button><button class="btn" data-up="image">Tải ảnh lên</button>
       <span class="small">Bấm vào ảnh để thêm vào video. Có thể kéo thả hoặc dán ảnh (Ctrl+V) vào trang này.</span></div>
     <div id="st-images"></div></section>
-  <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h2"><div class="row" style="justify-content:space-between"><h2 id="st-h2">2. Kịch bản và lời thoại</h2><button class="btn sm" id="ai-key">Khóa Claude</button></div>
+  <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h2"><div class="row" style="justify-content:space-between"><h2 id="st-h2">2. Kịch bản và lời thoại</h2><button class="btn sm" id="ai-key">Khóa AI</button></div>
     <label class="f">Điểm nổi bật của sản phẩm<textarea id="ai-notes" rows="3" maxlength="1500" placeholder="Càng rõ thì kịch bản càng đúng. Ví dụ: 10 gói một thùng, có móc treo, giấy 4 lớp">${esc(d.ai.notes)}</textarea></label>
-    <div class="row" style="align-items:flex-end"><label class="f">Độ dài<select id="ai-seconds">${[15, 20, 25, 30, 45, 60].map((x) => `<option value="${x}" ${d.ai.seconds === x ? 'selected' : ''}>${x} giây</option>`).join('')}</select></label>
+    <div class="row" style="align-items:flex-end"><label class="f">AI<select id="ai-who"><option value="gemini" ${d.ai.provider === 'gemini' ? 'selected' : ''}>Gemini (có bậc miễn phí)</option><option value="claude" ${d.ai.provider === 'claude' ? 'selected' : ''}>Claude (trả phí)</option></select></label>
+      <label class="f">Độ dài<select id="ai-seconds">${[15, 20, 25, 30, 45, 60].map((x) => `<option value="${x}" ${d.ai.seconds === x ? 'selected' : ''}>${x} giây</option>`).join('')}</select></label>
       <label class="f">Phong cách<select id="ai-style">${[['daily', 'Đời thường'], ['story', 'Kể chuyện'], ['tips', 'Mẹo vặt'], ['fun', 'Vui nhộn'], ['tet', 'Sắm Tết']].map(([v, l]) => `<option value="${v}" ${d.ai.style === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <button class="btn primary" id="ai-write">AI viết kịch bản</button><button class="btn" id="ai-free">Dùng chatbot miễn phí</button></div>
     <div id="st-aijob" role="status" style="display:flex;flex-direction:column;gap:8px"></div><div id="st-plan"></div></section>
@@ -111,16 +112,24 @@ function drawStPlan() {
     <div class="row"><button class="btn primary" id="ai-use">Dùng lời thoại này</button><span class="small">AI có thể viết sai chi tiết, bạn đọc lại trước khi dùng.</span></div></div>`;
 }
 
-// Khóa API Claude của người dùng
+// Khóa API của AI viết kịch bản
+const AI_INFO = {
+  gemini: { name: 'Gemini', url: 'https://aistudio.google.com/apikey', hint: 'Dán khóa Gemini',
+    how: 'Mở Google AI Studio, đăng nhập tài khoản Google rồi bấm tạo khóa API. Khóa chưa bật thanh toán thì dùng bậc miễn phí, có giới hạn lượt mỗi ngày. Nếu dự án của khóa đã bật thanh toán, Google có thể tính tiền.',
+    note: 'Ở bậc miễn phí, Google có thể dùng nội dung gửi lên để cải thiện sản phẩm của họ, nên đừng ghi thông tin riêng vào ghi chú.' },
+  claude: { name: 'Claude', url: 'https://platform.claude.com/settings/keys', hint: 'sk-ant-…',
+    how: 'Tạo tài khoản Claude Console, nạp tiền rồi tạo khóa API. Đây là tài khoản trả theo lượt dùng, khác gói Claude Pro. Mỗi kịch bản ước tính tốn khoảng 1.000 đến 3.000 đồng.',
+    note: 'Claude có thể lưu nội dung tới 30 ngày.' },
+};
 function aiKeyDialog() {
-  const has = st_.ai.hasKey;
-  const d = openDialog('Khóa Claude để AI viết kịch bản', `<form id="ak" style="display:flex;flex-direction:column;gap:14px">
-    <p style="margin:0;line-height:1.6">Tạo tài khoản Claude Console, nạp tiền rồi tạo khóa API. Đây là tài khoản trả theo lượt dùng, khác gói Claude Pro. Mỗi kịch bản ước tính tốn khoảng 1.000 đến 3.000 đồng.</p>
-    <p class="small" style="margin:0">Tên, giá, ghi chú và tối đa 3 ảnh sản phẩm được gửi tới Claude, nơi có thể lưu tới 30 ngày. Khóa được mã hóa và chỉ lưu trong máy này.</p>
-    <div><a class="btn sm" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Mở trang tạo khóa</a></div>
-    <label class="f">Khóa API<input type="password" name="key" autocomplete="new-password" required placeholder="${has ? 'Đã lưu. Dán khóa mới để thay' : 'sk-ant-…'}"></label>
+  const who = st_.data.ai.provider, x = AI_INFO[who], has = st_.ai[who];
+  const d = openDialog(`Khóa ${x.name} để AI viết kịch bản`, `<form id="ak" style="display:flex;flex-direction:column;gap:14px">
+    <p style="margin:0;line-height:1.6">${x.how}</p>
+    <p class="small" style="margin:0">Tên, giá, ghi chú và tối đa 3 ảnh sản phẩm được gửi tới ${x.name}. ${x.note} Khóa được mã hóa và chỉ lưu trong máy này.</p>
+    <div><a class="btn sm" href="${x.url}" target="_blank" rel="noopener">Mở trang tạo khóa</a></div>
+    <label class="f">Khóa API<input type="password" name="key" autocomplete="new-password" required placeholder="${has ? 'Đã lưu. Dán khóa mới để thay' : x.hint}"></label>
     <div class="row"><button class="btn primary" type="submit">Lưu</button>${has ? '<button class="btn" type="button" id="ak-del">Xóa khóa</button>' : ''}</div></form>`);
-  const save = async (body) => { try { st_.ai = await api('/studio/ai', { method: 'POST', body }); d.close(); toast(st_.ai.hasKey ? 'Đã lưu khóa' : 'Đã xóa khóa'); } catch (e) { toast(e.message, true); } };
+  const save = async (body) => { try { st_.ai = await api('/studio/ai', { method: 'POST', body: { provider: who, ...body } }); d.close(); toast(st_.ai[who] ? 'Đã lưu khóa' : 'Đã xóa khóa'); } catch (e) { toast(e.message, true); } };
   $('#ak', d).onsubmit = (e) => { e.preventDefault(); save({ key: e.target.key.value }); };
   if (has) $('#ak-del', d).onclick = () => save({ removeKey: true });
 }
@@ -426,8 +435,8 @@ function bindStudio() {
     if (t('#ai-key')) return aiKeyDialog();
     if (t('#ai-free')) return aiFreeDialog().catch((err) => toast(err.message, true));
     if (t('#ai-write')) {
-      if (!st_.ai.hasKey) return aiKeyDialog();
-      if (st_.project.script && !confirm('Viết kịch bản mới sẽ thay kịch bản đang có và tính tiền thêm một lượt. Tiếp tục?')) return;
+      if (!st_.ai[d.ai.provider]) return aiKeyDialog();
+      if (st_.project.script && !confirm(`Viết kịch bản mới sẽ thay kịch bản đang có${d.ai.provider === 'claude' ? ' và tính tiền thêm một lượt' : ''}. Tiếp tục?`)) return;
       try { await flushStudio(); followJob((await api(`/studio/projects/${st_.project.id}/script`, { method: 'POST', body: d.ai })).job); } catch (err) { toast(err.message, true); }
       return;
     }
@@ -489,7 +498,8 @@ function bindStudio() {
     if (!$('#st-images')) return;
     const el = e.target, v = el.value;
     if (el.id === 'st-link') return saveStudio({ link: v });
-    if (el.id === 'ai-seconds') d.ai.seconds = Number(v);
+    if (el.id === 'ai-who') d.ai.provider = v;
+    else if (el.id === 'ai-seconds') d.ai.seconds = Number(v);
     else if (el.id === 'ai-style') d.ai.style = v;
     else if (el.id === 'st-caption') d.caption = el.checked;
     else if (el.id === 'st-fit') d.fit = v;

@@ -49,7 +49,7 @@
   1. Sản phẩm: bấm "Lấy ảnh từ link", trang sản phẩm mở ra thì bấm "Đọc ảnh
      trên trang" và chọn ảnh. Cũng có thể kéo thả hoặc dán ảnh.
   2. Kịch bản: ghi điểm nổi bật của sản phẩm, bấm "AI viết kịch bản" (cần
-     khóa API Claude, trả theo lượt) hoặc "Dùng chatbot miễn phí" để chép
+     khóa API Gemini, có bậc miễn phí, hoặc khóa Claude trả phí) hoặc "Dùng chatbot miễn phí" để chép
      yêu cầu sang chatbot rồi dán kết quả về. Đọc lại trước khi dùng.
   3. Video: thêm clip, cắt, đổi thứ tự. Hoặc chọn "Làm bằng AIdancing" để
      chép sẵn nội dung, tạo trên web AIdancing rồi đưa video về.

@@ -78,7 +78,7 @@ r.post('/projects/:id/script-paste', wrap((req, res) => {
 }));
 r.post('/projects/:id/script', wrap((req, res) => {
   const p = project(req.params.id), o = req.body || {};
-  if (!ai.settings().hasKey) throw bad('Chưa có khóa API Claude');
+  if (!ai.settings()[o.provider]) throw bad('Chưa có khóa API cho AI đang chọn');
   if (p.name === 'Sản phẩm mới') throw bad('Hãy điền tên sản phẩm trước');
   const images = db.prepare(`SELECT filename FROM studio_files WHERE project_id=? AND kind='image' ORDER BY id LIMIT 3`).all(p.id).map((f) => path.join(dir, f.filename));
   startJob(p.id, 'script', async (job) => { saveScript(p.id, await ai.write(p, o, images, job)); return null; });
