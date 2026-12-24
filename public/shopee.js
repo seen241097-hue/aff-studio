@@ -95,20 +95,16 @@ function manualLink({ accountId, url, subIds, itemId, videoId, name, step }) {
   });
 }
 
-// Nhập báo cáo CSV: chọn file → xem các cột app đoán → nhập
-function importReport(accountId, after) {
+// Nhập báo cáo CSV/Excel: chọn file → xem các cột app đoán → nhập
+function importReport(accountId, after, base = '/api/sp/accounts/') {
   const pick = document.createElement('input');
-  pick.type = 'file'; pick.accept = '.csv,text/csv';
+  pick.type = 'file'; pick.accept = '.csv,.xlsx';
   pick.onchange = async () => {
     const f = pick.files[0]; if (!f) return;
     if (f.size > 25e6) return toast('File quá lớn (tối đa 25 MB). Hãy tải báo cáo theo khoảng ngày ngắn hơn.', true);
-    const bytes = new Uint8Array(await f.arrayBuffer());
-    if (bytes[0] === 0x50 && bytes[1] === 0x4b) return toast('Đây là file Excel. Mở bằng Excel, chọn Lưu thành → CSV UTF-8, rồi nhập lại.', true);
-    const enc = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
-    const text = new TextDecoder(enc).decode(bytes);
     const send = async (map) => {
-      const res = await fetch(`/api/sp/accounts/${accountId}/import${map ? '?map=' + encodeURIComponent(JSON.stringify(map)) : ''}`,
-        { method: 'POST', headers: { 'Content-Type': 'text/csv', 'X-AFF': '1' }, body: text });
+      const res = await fetch(`${base}${accountId}/import${map ? '?map=' + encodeURIComponent(JSON.stringify(map)) : ''}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-AFF': '1' }, body: f });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || `Lỗi ${res.status}`);
       return j;

@@ -2,7 +2,7 @@
 const express = require('express');
 const db = require('./db');
 const sp = require('./shopee');
-const csv = require('./shopee-import');
+const reports = require('./shopee-import');
 
 const r = express.Router();
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => {
@@ -63,16 +63,12 @@ r.post('/accounts/:id/creds', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Nhập báo cáo CSV. Thân request là nội dung file; ?map= là cột đã chọn, không có map thì chỉ xem trước
-r.post('/accounts/:id/import', express.text({ type: 'text/csv', limit: '30mb' }), wrap((req, res) => {
+// Nhập báo cáo. Thân request là nội dung file CSV/Excel; ?map= là cột đã chọn, không có map thì chỉ xem trước
+r.post('/accounts/:id/import', express.raw({ type: 'application/octet-stream', limit: '30mb' }), wrap(async (req, res) => {
   const a = accountRow(req.params.id);
   if (!a) return res.status(404).json({ error: 'Không tìm thấy tài khoản Shopee' });
   if (a.app_id) return res.status(400).json({ error: 'Tài khoản này đã có API, bấm Đồng bộ thay vì nhập file' });
-  if (typeof req.body !== 'string' || !req.body.trim()) return res.status(400).json({ error: 'File trống' });
-  if (!req.query.map) return res.json(csv.preview(req.body));
-  let map;
-  try { map = JSON.parse(req.query.map); } catch { return res.status(400).json({ error: 'Lựa chọn cột không hợp lệ' }); }
-  res.json({ ok: true, ...csv.importOrders(a.id, req.body, map, TZ) });
+  res.json(reports.handle('shopee', a.id, req.body, req.query.map, TZ));
 }));
 
 r.delete('/accounts/:id', wrap((req, res) => {

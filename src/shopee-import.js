@@ -1,6 +1,7 @@
-// Đọc file báo cáo CSV tải từ web Shopee Affiliate (cho tài khoản chưa có Open API).
+// Đọc file báo cáo đơn (CSV hoặc Excel) tải từ web Shopee Affiliate (tài khoản chưa có Open API) và TikTok Shop.
 // Tên cột trong file có thể khác nhau theo thời điểm và ngôn ngữ, nên app chỉ ĐOÁN cột; người dùng xem và sửa trước khi nhập.
 const db = require('./db');
+const { readXlsx } = require('./xlsx');
 
 const MAX_ROWS = 100000;
 const bad = (msg) => Object.assign(new Error(msg), { httpStatus: 400 });
@@ -8,7 +9,7 @@ const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,
   .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 // key, nhãn, bắt buộc, các tên cột có thể gặp (đã bỏ dấu), xếp theo độ ưu tiên
-const FIELDS = [
+const SHOPEE_FIELDS = [
   ['order_id', 'Mã đơn hàng', true, ['id don hang', 'ma don hang', 'order id', 'order sn']],
   ['purchase_time', 'Thời gian đặt hàng', true, ['thoi gian dat hang', 'thoi gian mua', 'thoi gian mua hang', 'ngay dat hang', 'order time', 'purchase time']],
   ['status', 'Trạng thái đơn', false, ['trang thai dat hang', 'trang thai don hang', 'trang thai', 'order status', 'status']],
@@ -28,6 +29,23 @@ const FIELDS = [
   ['sub4', 'Sub ID 4', false, ['sub id4', 'sub id 4', 'subid4']],
   ['sub5', 'Sub ID 5', false, ['sub id5', 'sub id 5', 'subid5']],
 ];
+
+// Báo cáo đơn affiliate của nhà sáng tạo trên TikTok Shop
+const TIKTOK_FIELDS = [
+  ['order_id', 'Mã đơn hàng', true, ['id don hang', 'ma don hang', 'order id']],
+  ['purchase_time', 'Thời gian đặt hàng', true, ['thoi gian tao', 'thoi gian tao don', 'thoi gian tao don hang', 'thoi gian dat hang', 'ngay tao', 'time created', 'order creation time', 'created time', 'order time', 'order date']],
+  ['status', 'Trạng thái đơn', false, ['trang thai don hang', 'trang thai thanh toan don hang', 'trang thai', 'order status', 'order settlement status', 'status']],
+  ['item_id', 'Mã sản phẩm', false, ['id san pham', 'ma san pham', 'product id']],
+  ['model_id', 'Mã phân loại (SKU)', false, ['id sku', 'sku id', 'ma sku', 'sku']],
+  ['item_name', 'Tên sản phẩm', false, ['ten san pham', 'san pham', 'product name', 'product']],
+  ['shop_name', 'Tên shop', false, ['ten cua hang', 'ten shop', 'shop name']],
+  ['price', 'Giá một sản phẩm', false, ['gia', 'gia san pham', 'price', 'product price']],
+  ['qty', 'Số lượng', false, ['so luong', 'so luong san pham', 'so mon ban ra', 'quantity', 'items sold']],
+  ['amount', 'Giá trị mua', false, ['gmv', 'payment amount', 'so tien thanh toan', 'est commission base', 'co so tinh hoa hong uoc tinh']],
+  ['commission_item', 'Hoa hồng của sản phẩm', false, ['est standard commission payment', 'est commission', 'estimated commission', 'est standard commission', 'hoa hong tieu chuan uoc tinh',
+    'khoan thanh toan hoa hong tieu chuan uoc tinh', 'hoa hong uoc tinh', 'standard commission', 'hoa hong tieu chuan', 'commission', 'hoa hong']],
+];
+const TARGETS = { shopee: { table: 'sp_orders', fields: SHOPEE_FIELDS }, tiktok: { table: 'tt_orders', fields: TIKTOK_FIELDS } };
 
 function parseCsv(text) {
   text = String(text || '').replace(/^\uFEFF/, '');
@@ -51,11 +69,11 @@ function parseCsv(text) {
   return rows;
 }
 
-function guess(headers) {
+function guess(headers, fields) {
   // Bỏ ký hiệu tiền tệ để "Tổng hoa hồng sản phẩm(₫)" khớp "tong hoa hong san pham"
   const names = headers.map((h) => fold(String(h).replace(/\((₫|đ|vnd)\)/gi, '')));
   const map = {};
-  for (const [key, , , aliases] of FIELDS) {
+  for (const [key, , , aliases] of fields) {
     for (const a of aliases) {
       const i = names.indexOf(a);
       if (i >= 0) { map[key] = i; break; }
@@ -64,20 +82,29 @@ function guess(headers) {
   return map;
 }
 
-function readTable(text) {
-  const rows = parseCsv(text);
-  if (rows.length < 2) throw bad('File không có dữ liệu. Hãy chọn file CSV báo cáo đơn hàng tải từ web Shopee Affiliate.');
+function readRows(buf) {
+  if (!Buffer.isBuffer(buf) || !buf.length) throw bad('File trống');
+  if (buf[0] === 0x50 && buf[1] === 0x4b) return readXlsx(buf);
+  if (buf[0] === 0xd0 && buf[1] === 0xcf) throw bad('Đây là file Excel đời cũ (.xls). Mở bằng Excel, chọn Lưu thành → .xlsx, rồi nhập lại.');
+  const enc = buf[0] === 0xff && buf[1] === 0xfe ? 'utf-16le' : buf[0] === 0xfe && buf[1] === 0xff ? 'utf-16be' : 'utf-8';
+  return parseCsv(new TextDecoder(enc).decode(buf));
+}
+
+function readTable(buf, fields) {
+  const rows = readRows(buf);
+  if (rows.length < 2) throw bad('File không có dữ liệu. Hãy chọn file báo cáo đơn hàng tải từ web Shopee Affiliate hoặc TikTok Shop.');
   // Có file kèm vài dòng tiêu đề phía trên: tìm dòng khớp nhiều tên cột nhất
   let at = 0, best = 0;
-  rows.slice(0, 15).forEach((r, i) => { const n = Object.keys(guess(r)).length; if (n > best) { best = n; at = i; } });
+  rows.slice(0, 15).forEach((r, i) => { const n = Object.keys(guess(r, fields)).length; if (n > best) { best = n; at = i; } });
   return { headers: rows[at].map((h) => h.trim()), rows: rows.slice(at + 1) };
 }
 
-function preview(text) {
-  const { headers, rows } = readTable(text);
+function preview(target, buf) {
+  const { fields } = TARGETS[target];
+  const { headers, rows } = readTable(buf, fields);
   return {
-    headers, total: rows.length, map: guess(headers), sample: rows.slice(0, 3),
-    fields: FIELDS.map(([key, label, required]) => ({ key, label, required })),
+    headers, total: rows.length, map: guess(headers, fields), sample: rows.slice(0, 3),
+    fields: fields.map(([key, label, required]) => ({ key, label, required })),
   };
 }
 
@@ -99,6 +126,10 @@ function toNumber(v) {
 function toUnix(v, tz) {
   const s = String(v ?? '').trim();
   if (/^\d{10}$/.test(s)) return Number(s);
+  // Excel lưu ngày dạng số ngày tính từ 30/12/1899
+  if (/^\d{5}(\.\d+)?$/.test(s) && Number(s) > 36526 && Number(s) < 73051) {
+    return toUnix(new Date(Math.round((Number(s) - 25569) * 86400) * 1000).toISOString().replace('T', ' ').slice(0, 19), tz);
+  }
   if (/^\d{13}$/.test(s)) return Math.floor(Number(s) / 1000);
   let y, mo, d;
   let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
@@ -127,16 +158,17 @@ function toStatus(v) {
   if (!s) return null;
   if (/huy|cancel/.test(s)) return 'CANCELLED';
   if (/chua thanh toan|unpaid/.test(s)) return 'UNPAID';
-  if (/khong hop le|invalid/.test(s)) return 'INVALID';
-  if (/cho|pending|dang xu ly/.test(s)) return 'PENDING';
-  if (/hoan thanh|complete/.test(s)) return 'COMPLETED';
+  if (/khong hop le|invalid|khong du dieu kien|ineligible|not eligible|hoan tien|refund|returned/.test(s)) return 'INVALID';
+  if (/\b(cho|chua)\b|pending|awaiting|unsettled|to be settled|to settle|dang xu ly|processing/.test(s)) return 'PENDING';
+  if (/hoan thanh|complete|settled|da quyet toan|da thanh toan/.test(s)) return 'COMPLETED';
   return String(v).trim().slice(0, 60);
 }
 
-function importOrders(accountId, text, map, tz) {
-  const { headers, rows } = readTable(text);
+function importOrders(target, accountId, buf, map, tz) {
+  const { table, fields } = TARGETS[target];
+  const { headers, rows } = readTable(buf, fields);
   const col = {};
-  for (const [key, label, required] of FIELDS) {
+  for (const [key, label, required] of fields) {
     const i = map?.[key];
     if (Number.isInteger(i) && i >= 0 && i < headers.length) col[key] = i;
     else if (required) throw bad(`Chưa chọn cột "${label}"`);
@@ -152,6 +184,9 @@ function importOrders(accountId, text, map, tz) {
     const orderId = get('order_id').replace(/^[='"]+|["']+$/g, '');
     const time = toUnix(get('purchase_time'), tz);
     if (!orderId || !time) { skipped++; continue; }
+    if (/^\d+([.,]\d+)?e\+?\d+$/i.test(orderId)) {
+      throw bad(`Mã đơn đã bị Excel làm tròn (${orderId}), nhập vào sẽ sai số đơn. Hãy tải lại file gốc từ web và nhập thẳng, không mở và lưu lại bằng Excel.`);
+    }
     const base = `csv:${orderId}:${get('item_id')}:${get('model_id')}`;
     const nth = seen.get(base) || 0;
     seen.set(base, nth + 1);
@@ -161,16 +196,19 @@ function importOrders(accountId, text, map, tz) {
     const commission = col.commission_item != null ? toNumber(get('commission_item'))
       : orders.has(orderId) ? 0 : toNumber(get('commission_order'));
     orders.add(orderId);
+    // Trên TikTok Shop, "chưa thanh toán" là hoa hồng chờ quyết toán, không phải khách chưa trả tiền
+    let status = toStatus(get('status'));
+    if (target === 'tiktok' && status === 'UNPAID') status = 'PENDING';
     const subs = [1, 2, 3, 4, 5].map((i) => get('sub' + i));
     out.push({
       account_id: accountId, conversion_key: nth ? `${base}#${nth}` : base, purchase_time: time, click_time: toUnix(get('click_time'), tz),
-      order_id: orderId, order_status: toStatus(get('status')), item_id: get('item_id') || null, item_name: get('item_name') || null,
+      order_id: orderId, order_status: status, item_id: get('item_id') || null, item_name: get('item_name') || null,
       shop_name: get('shop_name') || null, qty, amount: toNumber(get('amount')) ?? (price == null ? null : price * qty),
       commission: commission ?? 0, utm_content: subs.some(Boolean) ? subs.join('-') : null, updated_at: now,
     });
   }
   if (!out.length) throw bad('Không đọc được đơn nào. Kiểm tra lại cột mã đơn hàng và thời gian đặt hàng.');
-  const up = db.prepare(`INSERT INTO sp_orders (account_id, conversion_key, purchase_time, click_time, order_id, order_status, item_id,
+  const up = db.prepare(`INSERT INTO ${table} (account_id, conversion_key, purchase_time, click_time, order_id, order_status, item_id,
       item_name, shop_name, qty, amount, commission, utm_content, updated_at)
     VALUES (@account_id,@conversion_key,@purchase_time,@click_time,@order_id,@order_status,@item_id,@item_name,@shop_name,@qty,@amount,@commission,@utm_content,@updated_at)
     ON CONFLICT(account_id, conversion_key) DO UPDATE SET purchase_time=excluded.purchase_time, click_time=excluded.click_time,
@@ -178,9 +216,17 @@ function importOrders(accountId, text, map, tz) {
       amount=excluded.amount, commission=excluded.commission, utm_content=excluded.utm_content, updated_at=excluded.updated_at`);
   db.transaction(() => {
     for (const o of out) up.run(o);
-    db.prepare(`UPDATE sp_accounts SET last_synced_at=?, status='ok', last_error=NULL WHERE id=?`).run(now, accountId);
+    if (target === 'shopee') db.prepare(`UPDATE sp_accounts SET last_synced_at=?, status='ok', last_error=NULL WHERE id=?`).run(now, accountId);
   })();
   return { rows: out.length, orders: orders.size, skipped };
 }
 
-module.exports = { preview, importOrders };
+// Dùng chung cho hai route nhập: chưa có map thì xem trước, có map thì nhập
+function handle(target, accountId, buf, mapJson, tz) {
+  if (!mapJson) return preview(target, buf);
+  let map;
+  try { map = JSON.parse(mapJson); } catch { throw bad('Lựa chọn cột không hợp lệ'); }
+  return { ok: true, ...importOrders(target, accountId, buf, map, tz) };
+}
+
+module.exports = { handle };

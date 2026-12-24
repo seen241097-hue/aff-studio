@@ -29,7 +29,7 @@
   + Sản phẩm: vào "Nghiên cứu sản phẩm", dán link sản phẩm.
   + Link: app đưa link gốc và Sub ID, bạn tạo link trên web Shopee rồi dán lại.
     Nhớ điền đủ Sub ID thì app mới biết đơn đến từ video nào.
-  + Đơn hàng: tải báo cáo CSV trên web Shopee, vào "Kết quả", bấm "Nhập báo cáo".
+  + Đơn hàng: tải báo cáo trên web Shopee, vào "Kết quả", bấm "Nhập báo cáo".
   + Khi có API: bấm "Thêm API" cạnh tài khoản, dữ liệu cũ được giữ nguyên.
 - TikTok:
   + Vào Cài đặt, điền Client key và Client secret của app TikTok.
@@ -38,6 +38,12 @@
 - Nút "Mở TikTok" / "Mở Shopee" cạnh mỗi tài khoản mở một trình duyệt riêng
   của tài khoản đó. Đăng nhập một lần, lần sau tự nhớ. Dùng để bạn tự tay
   gắn giỏ hàng, đăng Shopee Video, xem tài khoản.
+
+- Top sản phẩm (menu bên trái):
+  + Đơn Shopee tự có trong bảng. Đơn TikTok Shop: tải báo cáo đơn affiliate
+    trong TikTok Shop (CSV hoặc Excel), bấm "Nhập báo cáo", chọn tài khoản.
+    Nhập thẳng file gốc, không mở rồi lưu lại bằng Excel (dễ sai mã đơn).
+  + Bấm tên cột để xếp hạng theo chỉ số đó.
 
 
 4. LƯU Ý

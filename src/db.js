@@ -199,6 +199,18 @@ CREATE TABLE IF NOT EXISTS sp_orders (
 CREATE INDEX IF NOT EXISTS idx_sp_orders_time ON sp_orders(purchase_time);
 `);
 
+// Đơn affiliate TikTok Shop nhập từ file báo cáo: cùng cột với sp_orders, gắn với tài khoản TikTok
+db.exec(`
+CREATE TABLE IF NOT EXISTS tt_orders (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  conversion_key TEXT NOT NULL,
+  purchase_time INTEGER, click_time INTEGER, order_id TEXT, order_status TEXT, item_id TEXT, item_name TEXT, image_url TEXT,
+  shop_name TEXT, qty INTEGER, amount REAL, commission REAL, utm_content TEXT, updated_at INTEGER,
+  PRIMARY KEY (account_id, conversion_key)
+);
+CREATE INDEX IF NOT EXISTS idx_tt_orders_time ON tt_orders(purchase_time);
+`);
+
 // Bổ sung cột cho cơ sở dữ liệu cũ
 const cols = db.prepare('PRAGMA table_info(oauth_states)').all().map((c) => c.name);
 if (!cols.includes('verifier')) db.exec('ALTER TABLE oauth_states ADD COLUMN verifier TEXT');
