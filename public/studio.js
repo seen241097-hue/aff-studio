@@ -1,7 +1,7 @@
 // AFF Studio – Làm video: link sản phẩm → ảnh → dựng video / AIdancing → giọng Vclip → xuất
 'use strict';
 
-const st_ = { id: null, project: null, files: [], data: null, mode: 'edit', vclip: { hasKey: false, voices: [] }, timer: null, save: null, busy: false };
+const st_ = { id: null, project: null, files: [], data: null, mode: 'edit', vclip: { hasKey: false, voices: [] }, ai: { hasKey: false }, timer: null, save: null, busy: false };
 const AID = [
   ['264', 'Unbox POV', 'Mở hộp, cầm sản phẩm. Sửa được lời thoại và chọn giọng.'],
   ['209', 'Bán Hàng - Gia Dụng', 'Nhân vật giới thiệu đồ gia dụng, AI tự viết lời.'],
@@ -48,14 +48,14 @@ async function renderStudio() {
   };
 }
 
-const ST_DEFAULT = { items: [], fit: 'cover', clip_volume: null, music_volume: 0.15, music_id: null, voice_id: null, script: '', caption: true, heading: '', speed: 1, vclip_voice: '' };
+const ST_DEFAULT = { items: [], fit: 'cover', clip_volume: null, music_volume: 0.15, music_id: null, voice_id: null, script: '', caption: true, heading: '', speed: 1, vclip_voice: '', ai: { seconds: 20, style: 'daily', notes: '' } };
 
 async function renderStudioProject() {
   const id = st_.id;
   let r;
   try { r = await api('/studio/projects/' + id); } catch (e) { st_.id = null; toast(e.message, true); return renderStudio(); }
-  st_.vclip = await api('/studio/vclip');
-  st_.project = r.project; st_.files = r.files; st_.data = { ...ST_DEFAULT, ...r.project.data };
+  [st_.vclip, st_.ai] = await Promise.all([api('/studio/vclip'), api('/studio/ai')]);
+  st_.project = r.project; st_.files = r.files; st_.data = { ...ST_DEFAULT, items: [], ...r.project.data, ai: { ...ST_DEFAULT.ai, ...r.project.data.ai } };
   const p = r.project, d = st_.data;
   view.innerHTML = `
   <div class="head"><div><h1>Làm video</h1><p class="sub" id="st-title">${esc(p.name)}</p></div><button class="btn" id="st-back">← Tất cả video</button></div>
@@ -67,13 +67,19 @@ async function renderStudioProject() {
     <div class="row"><button class="btn primary" id="st-grab">Lấy ảnh từ link</button><button class="btn" data-up="image">Tải ảnh lên</button>
       <span class="small">Bấm vào ảnh để thêm vào video. Có thể kéo thả hoặc dán ảnh (Ctrl+V) vào trang này.</span></div>
     <div id="st-images"></div></section>
-  <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h2"><div class="row" style="justify-content:space-between"><h2 id="st-h2">2. Video</h2>
+  <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h2"><div class="row" style="justify-content:space-between"><h2 id="st-h2">2. Kịch bản và lời thoại</h2><button class="btn sm" id="ai-key">Khóa Claude</button></div>
+    <label class="f">Điểm nổi bật của sản phẩm<textarea id="ai-notes" rows="3" maxlength="1500" placeholder="Càng rõ thì kịch bản càng đúng. Ví dụ: 10 gói một thùng, có móc treo, giấy 4 lớp">${esc(d.ai.notes)}</textarea></label>
+    <div class="row" style="align-items:flex-end"><label class="f">Độ dài<select id="ai-seconds">${[15, 20, 25, 30, 45, 60].map((x) => `<option value="${x}" ${d.ai.seconds === x ? 'selected' : ''}>${x} giây</option>`).join('')}</select></label>
+      <label class="f">Phong cách<select id="ai-style">${[['daily', 'Đời thường'], ['story', 'Kể chuyện'], ['tips', 'Mẹo vặt'], ['fun', 'Vui nhộn'], ['tet', 'Sắm Tết']].map(([v, l]) => `<option value="${v}" ${d.ai.style === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <button class="btn primary" id="ai-write">AI viết kịch bản</button><button class="btn" id="ai-free">Dùng chatbot miễn phí</button></div>
+    <div id="st-aijob" role="status" style="display:flex;flex-direction:column;gap:8px"></div><div id="st-plan"></div></section>
+  <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h3"><div class="row" style="justify-content:space-between"><h2 id="st-h3">3. Video</h2>
       <div class="row"><button class="pill" data-stmode="edit">Edit video</button><button class="pill" data-stmode="ai">Làm bằng AIdancing</button></div></div>
     <div id="st-video" style="display:flex;flex-direction:column;gap:14px"></div></section>
-  <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h3"><div class="row" style="justify-content:space-between"><h2 id="st-h3">3. Lồng tiếng</h2><button class="btn sm" id="st-vkey">Khóa và giọng Vclip</button></div>
+  <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h4"><div class="row" style="justify-content:space-between"><h2 id="st-h4">4. Lồng tiếng</h2><button class="btn sm" id="st-vkey">Khóa và giọng Vclip</button></div>
     <label class="f">Lời thoại<textarea id="st-script" rows="5" maxlength="5000" placeholder="Bếp nhà mình hay thiếu chỗ để khăn giấy?…">${esc(d.script)}</textarea></label>
     <div id="st-count" class="small"></div><div id="st-voice"></div></section>
-  <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h4"><h2 id="st-h4">4. Xuất video</h2>
+  <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h5"><h2 id="st-h5">5. Xuất video</h2>
     <div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 280px">Dòng chữ lớn 3 giây đầu<input type="text" id="st-heading" value="${esc(d.heading)}" maxlength="80" placeholder="Có thể để trống"></label>
       <label class="check"><input type="checkbox" id="st-caption" ${d.caption ? 'checked' : ''}>Hiện phụ đề từ lời thoại</label></div>
     <div id="st-job" role="status" style="display:flex;flex-direction:column;gap:8px"></div><div id="st-out"></div></section>`;
@@ -82,7 +88,7 @@ async function renderStudioProject() {
   followJob(r.job);
 }
 
-function drawStudio() { drawStImages(); drawStVideo(); drawStVoice(); drawStOut(); }
+function drawStudio() { drawStImages(); drawStPlan(); drawStVideo(); drawStVoice(); drawStOut(); }
 
 function drawStImages() {
   const list = stFiles('image');
@@ -93,6 +99,52 @@ function drawStImages() {
     : '<div class="empty small">Chưa có ảnh sản phẩm.</div>';
 }
 
+function drawStPlan() {
+  const s = st_.project.script;
+  if (!s) { $('#st-plan').innerHTML = ''; return; }
+  const post = [s.caption, s.hashtags.join(' ')].filter(Boolean).join('\n');
+  $('#st-plan').innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">
+    ${s.hooks.length ? `<div style="display:flex;flex-direction:column;gap:8px"><b>Dòng chữ mở đầu</b><div class="row">${s.hooks.map((h, i) => `<button class="pill ${st_.data.heading === h ? 'on' : ''}" data-hook="${i}" aria-pressed="${st_.data.heading === h}">${esc(h)}</button>`).join('')}</div></div>` : ''}
+    <div class="tablewrap"><table class="t" style="min-width:640px;white-space:normal"><thead><tr><th scope="col">Cảnh</th><th scope="col">Quay gì</th><th scope="col">Lời thoại</th><th scope="col">Giây</th></tr></thead><tbody>
+      ${s.scenes.map((x, i) => `<tr><td>${i + 1}</td><td style="white-space:normal">${esc(x.shot)}</td><td style="white-space:normal">${esc(x.voice)}</td><td>${x.seconds.toLocaleString('vi-VN')}</td></tr>`).join('')}</tbody></table></div>
+    ${post ? copyRow('Mô tả', post) : ''}
+    <div class="row"><button class="btn primary" id="ai-use">Dùng lời thoại này</button><span class="small">AI có thể viết sai chi tiết, bạn đọc lại trước khi dùng.</span></div></div>`;
+}
+
+// Khóa API Claude của người dùng
+function aiKeyDialog() {
+  const has = st_.ai.hasKey;
+  const d = openDialog('Khóa Claude để AI viết kịch bản', `<form id="ak" style="display:flex;flex-direction:column;gap:14px">
+    <p style="margin:0;line-height:1.6">Tạo tài khoản Claude Console, nạp tiền rồi tạo khóa API. Đây là tài khoản trả theo lượt dùng, khác gói Claude Pro. Mỗi kịch bản ước tính tốn khoảng 1.000 đến 3.000 đồng.</p>
+    <p class="small" style="margin:0">Tên, giá, ghi chú và tối đa 3 ảnh sản phẩm được gửi tới Claude, nơi có thể lưu tới 30 ngày. Khóa được mã hóa và chỉ lưu trong máy này.</p>
+    <div><a class="btn sm" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Mở trang tạo khóa</a></div>
+    <label class="f">Khóa API<input type="password" name="key" autocomplete="new-password" required placeholder="${has ? 'Đã lưu. Dán khóa mới để thay' : 'sk-ant-…'}"></label>
+    <div class="row"><button class="btn primary" type="submit">Lưu</button>${has ? '<button class="btn" type="button" id="ak-del">Xóa khóa</button>' : ''}</div></form>`);
+  const save = async (body) => { try { st_.ai = await api('/studio/ai', { method: 'POST', body }); d.close(); toast(st_.ai.hasKey ? 'Đã lưu khóa' : 'Đã xóa khóa'); } catch (e) { toast(e.message, true); } };
+  $('#ak', d).onsubmit = (e) => { e.preventDefault(); save({ key: e.target.key.value }); };
+  if (has) $('#ak-del', d).onclick = () => save({ removeKey: true });
+}
+
+// Không cần khóa: chép yêu cầu sang chatbot bất kỳ rồi dán kết quả về
+async function aiFreeDialog() {
+  const pid = st_.project.id;
+  await flushStudio();
+  const { prompt } = await api(`/studio/projects/${pid}/script-prompt`, { method: 'POST', body: st_.data.ai });
+  const d = openDialog('Dùng chatbot miễn phí', `<form id="af" style="display:flex;flex-direction:column;gap:14px">
+    <p style="margin:0;line-height:1.6"><b>1.</b> Chép yêu cầu rồi dán vào Claude, ChatGPT hoặc Gemini. Gửi kèm ảnh sản phẩm thì kịch bản sát hơn.</p>
+    <div class="row"><button type="button" class="btn primary" id="af-copy">Chép yêu cầu</button><a class="btn sm" href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a><a class="btn sm" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a><a class="btn sm" href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a></div>
+    <label class="f"><span><b>2.</b> Chép câu trả lời của chatbot và dán vào đây</span><textarea name="text" rows="8" required></textarea></label>
+    <div><button class="btn primary" type="submit">Lấy kịch bản</button></div></form>`, 620);
+  $('#af-copy', d).onclick = () => copyText(prompt);
+  $('#af', d).onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api(`/studio/projects/${pid}/script-paste`, { method: 'POST', body: { text: e.target.text.value } });
+      d.close(); if (st_.project?.id === pid && $('#st-plan')) { st_.project.script = r.script; drawStPlan(); toast('Đã có kịch bản'); }
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
 function itemSeconds(it) { const f = stFile(it.file_id); return !f ? 0 : f.kind === 'image' ? Number(it.seconds) || 0 : Math.max(0, (Number(it.end) || 0) - (Number(it.start) || 0)); }
 
 function drawStVideo() {
@@ -101,8 +153,8 @@ function drawStVideo() {
   if (st_.mode === 'ai') {
     const name = st_.project.name;
     $('#st-video').innerHTML = `<ol style="margin:0;padding-left:20px;line-height:1.7;display:flex;flex-direction:column;gap:14px">
-      <li><b>Chuẩn bị:</b> bấm "Lưu" dưới ảnh sản phẩm đẹp nhất ở mục 1. Lời thoại lấy ở mục 3.
-        <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">${copyRow('Tên', name)}${d.script.trim() ? copyRow('Lời thoại', d.script.trim()) : '<span class="small">Chưa có lời thoại, viết ở mục 3 trước.</span>'}</div></li>
+      <li><b>Chuẩn bị:</b> bấm "Lưu" dưới ảnh sản phẩm đẹp nhất ở mục 1. Lời thoại lấy ở mục 4.
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">${copyRow('Tên', name)}${d.script.trim() ? copyRow('Lời thoại', d.script.trim()) : '<span class="small">Chưa có lời thoại, để AI viết ở mục 2 hoặc tự viết ở mục 4.</span>'}</div></li>
       <li><b>Mở AIdancing</b> và chọn model:
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:8px">${AID.map(([id, n, t]) => `<a class="mode" style="display:block;text-decoration:none;color:inherit" href="https://aidancing.net/create/general?id=${id}" target="_blank" rel="noopener"><b>${n}</b><br><span class="small">${t}</span></a>`).join('')}</div></li>
       <li><b>Tải video đã tạo về máy</b>, rồi đưa vào đây để ghép:<div style="margin-top:8px"><button class="btn primary" data-up="clip" data-ai="1">Đưa video AI vào</button></div></li></ol>
@@ -336,12 +388,14 @@ async function exportStudio() {
 // ---------- Theo dõi việc đang chạy ----------
 function followJob(job) {
   clearTimeout(st_.timer);
-  const box = $('#st-job'); if (!box) return;
+  if (!$('#st-job')) return;
+  const box = $(job?.type === 'script' ? '#st-aijob' : '#st-job');
+  $('#st-job').innerHTML = $('#st-aijob').innerHTML = '';
   st_.busy = job?.state === 'running';
-  for (const id of ['#st-render', '#st-tts']) { const b = $(id); if (b) b.disabled = st_.busy; }
+  for (const id of ['#st-render', '#st-tts', '#ai-write']) { const b = $(id); if (b) b.disabled = st_.busy; }
   if (!st_.busy) { box.innerHTML = job?.state === 'failed' ? `<div class="note" style="color:var(--bad)">${esc(job.error)}</div>` : ''; return; }
   const pct = Math.round(job.progress * 100);
-  box.innerHTML = `<div class="row"><b>${job.type === 'voice' ? 'Đang tạo giọng đọc' : 'Đang xuất video'}… ${pct}%</b><button class="btn sm" id="st-cancel">Hủy</button></div><div class="hbar"><div style="width:${pct}%"></div></div>`;
+  box.innerHTML = `<div class="row"><b>${{ voice: `Đang tạo giọng đọc… ${pct}%`, script: 'AI đang viết kịch bản, thường mất dưới một phút…' }[job.type] || `Đang xuất video… ${pct}%`}</b><button class="btn sm" id="st-cancel">Hủy</button></div>${job.type === 'script' ? '' : `<div class="hbar"><div style="width:${pct}%"></div></div>`}`;
   const pid = st_.project.id;
   st_.timer = setTimeout(async () => {
     try {
@@ -351,6 +405,7 @@ function followJob(job) {
         const r = await api('/studio/projects/' + pid);
         setFiles(r.files);
         if (j.type === 'voice') { st_.data.voice_id = j.file_id; saveStudio(); drawStVoice(); toast('Đã có giọng đọc, bấm nghe thử'); }
+        else if (j.type === 'script') { st_.project.script = r.project.script; drawStPlan(); toast('Đã có kịch bản'); }
         else toast('Đã xuất video');
         st_.busy = false; drawStOut();
       }
@@ -368,6 +423,24 @@ function bindStudio() {
     if (t('#st-back')) { st_.id = null; return renderStudio().catch((err) => toast(err.message, true)); }
     if (t('#st-grab')) return grabImages();
     if (t('#st-vkey')) return vclipDialog();
+    if (t('#ai-key')) return aiKeyDialog();
+    if (t('#ai-free')) return aiFreeDialog().catch((err) => toast(err.message, true));
+    if (t('#ai-write')) {
+      if (!st_.ai.hasKey) return aiKeyDialog();
+      if (st_.project.script && !confirm('Viết kịch bản mới sẽ thay kịch bản đang có và tính tiền thêm một lượt. Tiếp tục?')) return;
+      try { await flushStudio(); followJob((await api(`/studio/projects/${st_.project.id}/script`, { method: 'POST', body: d.ai })).job); } catch (err) { toast(err.message, true); }
+      return;
+    }
+    if ((b = t('[data-hook]'))) { d.heading = st_.project.script.hooks[Number(b.dataset.hook)]; $('#st-heading').value = d.heading; saveStudio(); return drawStPlan(); }
+    if (t('#ai-use')) {
+      const s = st_.project.script, text = s.scenes.map((x) => x.voice).filter(Boolean).join(' ');
+      if (d.script.trim() && d.script.trim() !== text && !confirm('Thay lời thoại đang có ở mục 4?')) return;
+      d.script = text; $('#st-script').value = text;
+      if (!d.heading && s.hooks[0]) { d.heading = s.hooks[0]; $('#st-heading').value = d.heading; }
+      saveStudio(); drawStCount(); drawStVideo(); drawStPlan();
+      if (d.voice_id) toast('Đã thay lời thoại. Giọng đọc đang chọn là của lời cũ, hãy tạo lại.'); else toast('Đã đưa lời thoại vào mục 4');
+      return;
+    }
     if (t('#st-render')) return exportStudio();
     if (t('#st-cancel')) return api(`/studio/projects/${st_.project.id}/cancel`, { method: 'POST' }).catch((err) => toast(err.message, true));
     if ((b = t('[data-copy]'))) return copyText(b.dataset.copy);
@@ -392,7 +465,7 @@ function bindStudio() {
     if ((b = t('[data-toq]'))) {
       try {
         const r = await api(`/studio/files/${b.dataset.toq}/to-queue`, { method: 'POST' });
-        compose.preset = { mediaId: r.media_id, duration: r.duration, ai: r.ai, name: st_.project.name };
+        compose.preset = { mediaId: r.media_id, duration: r.duration, ai: r.ai, name: st_.project.name, title: st_.project.script ? [st_.project.script.caption, st_.project.script.hashtags.join(' ')].filter(Boolean).join('\n') : '' };
         location.hash = 'queue';
       } catch (err) { toast(err.message, true); }
     }
@@ -401,6 +474,7 @@ function bindStudio() {
     if (!$('#st-images')) return;
     const el = e.target, v = el.value;
     if (el.id === 'st-script') { d.script = v; drawStCount(); return saveStudio(); }
+    if (el.id === 'ai-notes') { d.ai.notes = v; return saveStudio(); }
     if (el.id === 'st-heading') { d.heading = v; return saveStudio(); }
     if (el.id === 'st-name') { st_.project.name = v.trim() || 'Sản phẩm mới'; $('#st-title').textContent = st_.project.name; return saveStudio({ name: v }); }
     if (el.id === 'st-price') return saveStudio({ price: v.replace(/\D/g, '') });
@@ -415,7 +489,9 @@ function bindStudio() {
     if (!$('#st-images')) return;
     const el = e.target, v = el.value;
     if (el.id === 'st-link') return saveStudio({ link: v });
-    if (el.id === 'st-caption') d.caption = el.checked;
+    if (el.id === 'ai-seconds') d.ai.seconds = Number(v);
+    else if (el.id === 'ai-style') d.ai.style = v;
+    else if (el.id === 'st-caption') d.caption = el.checked;
     else if (el.id === 'st-fit') d.fit = v;
     else if (el.id === 'st-cv') d.clip_volume = v === '' ? null : Number(v);
     else if (el.id === 'st-music') d.music_id = Number(v) || null;

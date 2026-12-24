@@ -50,6 +50,7 @@ src/ffmpeg.js          Chạy ffmpeg đi kèm (gói ffmpeg-static, asarUnpack kh
 src/studio-render.js   Dựng video dọc: mỗi đoạn thành file tạm rồi nối, chồng PNG chữ, trộn tiếng gốc + nhạc + giọng
 src/studio-routes.js   /api/studio: dự án, file, tải ảnh đã chọn, giọng Vclip, xuất video, đưa sang hàng chờ. File ở data/studio
 src/vclip.js           Client Vclip (JSON-RPC, lỗi vẫn trả HTTP 200). Khóa mã hóa trong bảng kv, đổi trong app không cần khởi động lại
+src/ai-script.js       AI viết kịch bản: Claude API (SDK chính thức, khóa của người dùng trong bảng kv) hoặc chép yêu cầu sang chatbot rồi dán JSON về
 src/account-score.js   Chi tiết và chấm điểm tài khoản TikTok (thang điểm riêng của app)
 src/top-routes.js      /api/top: xếp hạng sản phẩm từ sp_orders + tt_orders, nhập báo cáo TikTok Shop
 src/shopee-routes.js   /api/sp/* (accounts, search, products, links, videos, results)
@@ -90,7 +91,7 @@ build-res/icon.ico     Icon cho bản Windows
 - Người dùng đã kết nối được tài khoản TikTok đầu tiên qua Sandbox (24/12/2026).
 - Dữ liệu sàn: không cào web. Shopee lấy từ CSV "Lấy link hàng loạt" hoặc Open API; TikTok Shop lấy từ file xuất của công cụ bên thứ ba. Tên cột các file này chưa đối chiếu với file thật.
 - Làm video: chữ và phụ đề do canvas vẽ thành PNG (ffmpeg đi kèm có thể không có `drawtext`), giờ phụ đề chia theo số ký tự nên chỉ gần đúng. Lấy ảnh sản phẩm qua cửa sổ Electron người dùng tự xem (IPC `grab-*`), không tải trang từ máy chủ, không vượt captcha. AIdancing không có API tự đăng ký: chỉ mở web và chép nội dung, không tự bấm.
-- API Vclip viết theo trang giới thiệu công khai, mới thử với máy chủ giả (khóa demo là `demo`), **chưa thử với khóa thật**. Cách đọc ảnh cũng chưa thử với trang TikTok Shop/Shopee thật.
+- API Vclip viết theo trang giới thiệu công khai, mới thử với máy chủ giả (khóa demo là `demo`, cả cho Claude), **chưa thử với khóa thật**. Cách đọc ảnh cũng chưa thử với trang TikTok Shop/Shopee thật.
 - Việc nên làm tiếp:
   - Hỗ trợ người dùng hoàn tất Sandbox và video demo.
   - Kiểm tra trường báo cáo Shopee với tài khoản thật.

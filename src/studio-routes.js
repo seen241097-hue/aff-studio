@@ -7,6 +7,7 @@ const cfg = require('./config');
 const db = require('./db');
 const ff = require('./ffmpeg');
 const vclip = require('./vclip');
+const ai = require('./ai-script');
 const { render } = require('./studio-render');
 const { randomToken } = require('./crypto');
 
@@ -65,6 +66,25 @@ async function addFile(p, kind, filename, name, ai) {
 r.get('/vclip', wrap((req, res) => res.json(vclip.settings())));
 r.post('/vclip', wrap(async (req, res) => { await vclip.saveSettings(req.body || {}); res.json(vclip.settings()); }));
 
+// ---------- Kịch bản AI ----------
+r.get('/ai', wrap((req, res) => res.json(ai.settings())));
+r.post('/ai', wrap(async (req, res) => { await ai.saveKey(req.body || {}); res.json(ai.settings()); }));
+r.post('/projects/:id/script-prompt', wrap((req, res) => res.json({ prompt: ai.chatPrompt(project(req.params.id), req.body || {}) })));
+const saveScript = (pid, s) => db.prepare('UPDATE studio_projects SET script=?, updated_at=? WHERE id=?').run(JSON.stringify(s), Date.now(), pid);
+r.post('/projects/:id/script-paste', wrap((req, res) => {
+  const p = project(req.params.id), script = ai.parse(req.body.text);
+  saveScript(p.id, script);
+  res.json({ script });
+}));
+r.post('/projects/:id/script', wrap((req, res) => {
+  const p = project(req.params.id), o = req.body || {};
+  if (!ai.settings().hasKey) throw bad('Chưa có khóa API Claude');
+  if (p.name === 'Sản phẩm mới') throw bad('Hãy điền tên sản phẩm trước');
+  const images = db.prepare(`SELECT filename FROM studio_files WHERE project_id=? AND kind='image' ORDER BY id LIMIT 3`).all(p.id).map((f) => path.join(dir, f.filename));
+  startJob(p.id, 'script', async (job) => { saveScript(p.id, await ai.write(p, o, images, job)); return null; });
+  res.json({ job: jobOf(p.id) });
+}));
+
 // ---------- Dự án ----------
 r.get('/projects', wrap((req, res) => {
   res.json({ projects: db.prepare(`SELECT p.id, p.name, p.link, p.platform, p.price, p.updated_at,
@@ -82,7 +102,7 @@ r.post('/projects', wrap((req, res) => {
 }));
 r.get('/projects/:id', wrap((req, res) => {
   const p = project(req.params.id);
-  res.json({ project: { ...p, data: JSON.parse(p.data || '{}') }, files: files(p.id), job: jobOf(p.id) });
+  res.json({ project: { ...p, data: JSON.parse(p.data || '{}'), script: p.script ? JSON.parse(p.script) : null }, files: files(p.id), job: jobOf(p.id) });
 }));
 r.put('/projects/:id', wrap((req, res) => {
   const p = project(req.params.id), b = req.body || {};

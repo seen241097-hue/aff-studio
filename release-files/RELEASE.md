@@ -8,7 +8,7 @@ Lần đầu mở, Windows có thể hiện "Windows protected your PC". Bấm *
 
 ## Có gì trong bản này
 
-- **Mới (1.5.0): mục Làm video.** Dán link sản phẩm TikTok Shop hoặc Shopee, chọn ảnh ngay từ trang sản phẩm, ghép clip và ảnh thành video dọc 1080×1920 có chữ, phụ đề và nhạc. Lồng tiếng bằng Vclip (cần khóa API của bạn), chuẩn bị sẵn nội dung cho AIdancing, rồi đưa video vào Hàng chờ để duyệt đăng. App đi kèm FFmpeg (giấy phép GPL-3.0, chạy như chương trình riêng, https://ffmpeg.org).
+- **Mới (1.5.0): mục Làm video.** Dán link sản phẩm TikTok Shop hoặc Shopee, chọn ảnh ngay từ trang sản phẩm, ghép clip và ảnh thành video dọc 1080×1920 có chữ, phụ đề và nhạc. AI viết kịch bản, lời thoại, mô tả và hashtag (bằng khóa Claude của bạn, hoặc chép sang chatbot miễn phí). Lồng tiếng bằng Vclip (cần khóa API của bạn), chuẩn bị sẵn nội dung cho AIdancing, rồi đưa video vào Hàng chờ để duyệt đăng. App đi kèm FFmpeg (giấy phép GPL-3.0, chạy như chương trình riêng, https://ffmpeg.org).
 - **Mới (1.4.0): sản phẩm hot và tiềm năng của sàn.** Nhập danh sách sản phẩm của Shopee hoặc TikTok Shop (CSV, Excel), app chấm điểm tiềm năng, xếp hạng bán chạy, tăng nhanh, hoa hồng cao. Có Open API Shopee thì tự cập nhật mỗi ngày.
 - **Mới (1.4.0): chi tiết và chấm điểm từng tài khoản TikTok**, kèm gợi ý cần cải thiện.
 - **Mới (1.3.0): trang Top sản phẩm.** Xếp hạng sản phẩm affiliate theo đơn, số lượng, doanh số, hoa hồng, hoa hồng mỗi đơn, % hoa hồng thực, % hủy và thay đổi hạng so với kỳ trước. Gộp đơn Shopee và đơn TikTok Shop (nhập từ file báo cáo CSV hoặc Excel).

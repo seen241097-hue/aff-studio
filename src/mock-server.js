@@ -171,6 +171,21 @@ const server = http.createServer(async (req, res) => {
 
   if (p === '/shopee/graphql') return handleShopee(req, res, body);
 
+  // Claude giả lập: khóa "demo"
+  if (p === '/claude/v1/models' || p === '/claude/v1/messages') {
+    if ((req.headers['x-api-key'] || req.headers.authorization?.replace('Bearer ', '')) !== 'demo') return json(res, 401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+    if (p.endsWith('models')) return json(res, 200, { data: [], has_more: false, first_id: null, last_id: null });
+    const b = JSON.parse(body.toString()), images = b.messages[0].content.filter((c) => c.type === 'image').length;
+    const out = { hooks: ['Bếp hết chỗ để khăn giấy?', 'Treo một phát là gọn', 'Nhà đông khách nhớ xem'], scenes: [
+      { shot: `Quay mặt bếp bừa bộn (bản mẫu, đã nhận ${images} ảnh)`, voice: 'Bếp nhà bạn có hay thiếu chỗ để khăn giấy không?', seconds: 4 },
+      { shot: 'Cận cảnh treo sản phẩm lên tường', voice: 'Loại này treo thẳng lên tường, rút một tay là được.', seconds: 5 },
+      { shot: 'Dùng ảnh sản phẩm', voice: 'Ai thấy hợp thì xem giá trong giỏ nha.', seconds: 4 }],
+      caption: 'Góc bếp gọn hơn với khăn giấy treo tường.', hashtags: ['#giadung', '#donnhadontet', '#gocbep'] };
+    await new Promise((ok) => setTimeout(ok, 700));
+    return json(res, 200, { id: 'msg_demo', type: 'message', role: 'assistant', model: b.model, stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
+      content: [{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text: JSON.stringify(out) }] });
+  }
+
   // Vclip giả lập: khóa "demo", trả về tiếng bíp dài theo số ký tự
   if (p === '/vclip/json-rpc') {
     const { method, input = {} } = JSON.parse(body.toString() || '{}');

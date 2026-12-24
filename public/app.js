@@ -351,7 +351,7 @@ async function renderQueue() {
   const pre = compose.preset; compose.preset = null;
   if (pre) {
     compose.mediaId = pre.mediaId; compose.duration = pre.duration;
-    $('#aigc').checked = pre.ai;
+    $('#aigc').checked = pre.ai; $('#title').value = pre.title || '';
     $('#drop-inner').innerHTML = `<video src="/api/media/${pre.mediaId}/file" controls muted playsinline></video><div><b>${esc(pre.name)}</b></div><div class="small">Video từ mục Làm video ✓</div>`;
   }
   setMode(compose.mode);

@@ -234,6 +234,7 @@ CREATE TABLE IF NOT EXISTS studio_projects (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL, link TEXT, platform TEXT, price REAL,
   data TEXT NOT NULL DEFAULT '{}',   -- JSON: danh sách đoạn, lời thoại, tùy chọn
+  script TEXT,                       -- JSON: kịch bản AI gần nhất
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS studio_files (
