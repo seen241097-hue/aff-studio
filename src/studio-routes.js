@@ -1,0 +1,251 @@
+// /api/studio: làm video – sản phẩm từ link, ảnh, clip, giọng đọc Vclip và dựng video
+const express = require('express');
+const multer = require('multer');
+const fs = require('fs');
+const path = require('path');
+const cfg = require('./config');
+const db = require('./db');
+const ff = require('./ffmpeg');
+const vclip = require('./vclip');
+const { render } = require('./studio-render');
+const { randomToken } = require('./crypto');
+
+const dir = path.join(cfg.dataDir, 'studio');
+fs.mkdirSync(dir, { recursive: true });
+for (const f of fs.readdirSync(dir)) if (f.startsWith('tmp-')) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); // sót lại khi app tắt giữa chừng
+
+const r = express.Router();
+const bad = (m, s = 400) => Object.assign(new Error(m), { httpStatus: s });
+const wrap = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => {
+  console.error('[studio]', e.message);
+  for (const f of [...(req.files || []), req.file].filter(Boolean)) fs.rmSync(f.path, { force: true });
+  res.status(e.httpStatus || 500).json({ error: e.message });
+});
+const num = (v, min, max, def) => { const n = Number(v); return v !== '' && v != null && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
+
+const EXT = {
+  'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp',
+  'video/mp4': '.mp4', 'video/quicktime': '.mov', 'video/webm': '.webm',
+  'audio/mpeg': '.mp3', 'audio/mp3': '.mp3', 'audio/wav': '.wav', 'audio/x-wav': '.wav', 'audio/wave': '.wav', 'audio/mp4': '.m4a', 'audio/x-m4a': '.m4a',
+};
+const newName = (ext) => `${Date.now()}-${randomToken(6)}${ext}`;
+const upload = (max, count) => {
+  const m = multer({
+    storage: multer.diskStorage({ destination: dir, filename: (q, f, cb) => cb(null, newName(EXT[f.mimetype])) }),
+    limits: { fileSize: max, files: count, fieldSize: 2e6 }, fileFilter: (q, f, cb) => { if (!EXT[f.mimetype]) q.skippedFile = true; cb(null, !!EXT[f.mimetype]); },
+  }).array('files', count);
+  return (req, res, next) => m(req, res, (e) => (e ? res.status(400).json({ error: e.code === 'LIMIT_FILE_SIZE' ? 'File quá lớn' : 'Không nhận được file' }) : next()));
+};
+
+const LINKS = [['tiktok', /^https:\/\/([a-z0-9-]+\.)*(tiktok|tiktokshop)\.com\//i], ['shopee', /^https:\/\/([a-z0-9-]+\.)*(shopee\.(vn|sg|co\.th|com\.my|ph|co\.id|tw|com\.br)|shp\.ee)\//i]];
+const platformOf = (link) => LINKS.find(([, re]) => re.test(link))?.[0] || null;
+// Tin nhắn chia sẻ thường kèm chữ, chỉ lấy phần link
+function cleanLink(v) {
+  const link = String(v || '').match(/https:\/\/[^\s"'<>]+/)?.[0]?.slice(0, 1500) || '';
+  if (String(v || '').trim() && !platformOf(link)) throw bad('Hãy dán link sản phẩm của TikTok Shop hoặc Shopee');
+  return link || null;
+}
+
+const project = (id) => { const p = db.prepare('SELECT * FROM studio_projects WHERE id=?').get(Number(id)); if (!p) throw bad('Không tìm thấy video này', 404); return p; };
+const fileOf = (id, pid) => db.prepare('SELECT * FROM studio_files WHERE id=? AND project_id=?').get(Number(id), pid);
+const view = (f) => ({ id: f.id, kind: f.kind, name: f.original_name, duration: f.duration, width: f.width, height: f.height, audio: !!f.has_audio, ai: !!f.ai, size: f.size, created_at: f.created_at });
+const files = (pid) => db.prepare('SELECT * FROM studio_files WHERE project_id=? ORDER BY id').all(pid).map(view);
+
+async function addFile(p, kind, filename, name, ai) {
+  const full = path.join(dir, filename);
+  const info = await ff.probe(full);
+  const okKind = kind === 'image' || kind === 'clip' || kind === 'output' ? info.video : info.audio;
+  if (!okKind || (kind !== 'image' && !(info.duration > 0.1))) { fs.rmSync(full, { force: true }); throw bad(`Không đọc được file "${name}"`); }
+  const id = db.prepare(`INSERT INTO studio_files (project_id, kind, filename, original_name, size, duration, width, height, has_audio, ai, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(p.id, kind, filename, String(name).slice(0, 200), fs.statSync(full).size, kind === 'image' ? null : info.duration, info.video?.width ?? null, info.video?.height ?? null, info.audio ? 1 : 0, ai ? 1 : 0, Date.now()).lastInsertRowid;
+  return Number(id);
+}
+
+// ---------- Vclip ----------
+r.get('/vclip', wrap((req, res) => res.json(vclip.settings())));
+r.post('/vclip', wrap(async (req, res) => { await vclip.saveSettings(req.body || {}); res.json(vclip.settings()); }));
+
+// ---------- Dự án ----------
+r.get('/projects', wrap((req, res) => {
+  res.json({ projects: db.prepare(`SELECT p.id, p.name, p.link, p.platform, p.price, p.updated_at,
+    (SELECT id FROM studio_files WHERE project_id=p.id AND kind='image' ORDER BY id LIMIT 1) image_id,
+    (SELECT COUNT(*) FROM studio_files WHERE project_id=p.id AND kind='output') outputs
+    FROM studio_projects p ORDER BY p.updated_at DESC LIMIT 300`).all() });
+}));
+r.post('/projects', wrap((req, res) => {
+  const b = req.body || {}, link = cleanLink(b.link), now = Date.now();
+  const name = String(b.name || '').trim().slice(0, 300);
+  if (!link && !name) throw bad('Hãy dán link hoặc nhập tên sản phẩm');
+  const id = db.prepare('INSERT INTO studio_projects (name, link, platform, price, data, created_at, updated_at) VALUES (?,?,?,?,?,?,?)')
+    .run(name || 'Sản phẩm mới', link, link ? platformOf(link) : null, num(b.price, 0, 1e12, null), '{}', now, now).lastInsertRowid;
+  res.json({ id: Number(id) });
+}));
+r.get('/projects/:id', wrap((req, res) => {
+  const p = project(req.params.id);
+  res.json({ project: { ...p, data: JSON.parse(p.data || '{}') }, files: files(p.id), job: jobOf(p.id) });
+}));
+r.put('/projects/:id', wrap((req, res) => {
+  const p = project(req.params.id), b = req.body || {};
+  const link = b.link === undefined ? p.link : cleanLink(b.link);
+  const data = b.data === undefined ? p.data : JSON.stringify(b.data);
+  if (data.length > 200e3) throw bad('Dữ liệu quá lớn');
+  db.prepare('UPDATE studio_projects SET name=?, link=?, platform=?, price=?, data=?, updated_at=? WHERE id=?').run(
+    b.name === undefined ? p.name : String(b.name).trim().slice(0, 300) || 'Sản phẩm mới', link, link ? platformOf(link) : null,
+    b.price === undefined ? p.price : num(b.price, 0, 1e12, null), data, Date.now(), p.id);
+  res.json({ ok: true });
+}));
+r.delete('/projects/:id', wrap((req, res) => {
+  const p = project(req.params.id);
+  if (jobOf(p.id)?.state === 'running') throw bad('Đang xử lý video, hãy chờ xong hoặc bấm Hủy trước');
+  const list = db.prepare('SELECT filename FROM studio_files WHERE project_id=?').all(p.id);
+  db.prepare('DELETE FROM studio_projects WHERE id=?').run(p.id);
+  for (const f of list) fs.rmSync(path.join(dir, f.filename), { force: true });
+  jobs.delete(p.id);
+  res.json({ ok: true });
+}));
+
+// ---------- File ----------
+r.post('/projects/:id/files', upload(2 * 1024 ** 3, 20), wrap(async (req, res) => {
+  const p = project(req.params.id), kind = String(req.query.kind);
+  if (!['image', 'clip', 'music', 'voice'].includes(kind)) throw bad('Loại file không hợp lệ');
+  const type = { image: 'image/', clip: 'video/', music: 'audio/', voice: 'audio/' }[kind];
+  const list = req.files || [];
+  if (!list.length || req.skippedFile || list.some((f) => !f.mimetype.startsWith(type))) {
+    throw bad({ image: 'Chỉ nhận ảnh JPG, PNG hoặc WebP', clip: 'Chỉ nhận video MP4, MOV hoặc WebM' }[kind] || 'Chỉ nhận âm thanh MP3, WAV hoặc M4A');
+  }
+  const ids = [];
+  try {
+    for (const f of list) ids.push(await addFile(p, kind, f.filename, Buffer.from(f.originalname, 'latin1').toString('utf8'), req.query.ai === '1'));
+  } catch (e) { // một file hỏng thì bỏ cả lượt, không để lại bản ghi trỏ tới file đã xóa
+    for (const id of ids) db.prepare('DELETE FROM studio_files WHERE id=?').run(id);
+    throw e;
+  }
+  res.json({ ids, files: files(p.id) });
+}));
+
+// Tải các ảnh người dùng đã chọn. Chỉ nhận máy chủ ảnh của TikTok Shop và Shopee.
+const CDN = /^https:\/\/([a-z0-9-]+\.)+(ibyteimg\.com|byteimg\.com|tiktokcdn\.com|tiktokcdn-[a-z]+\.com|ttcdn-[a-z]+\.com|susercontent\.com|shopee\.vn)\//i;
+r.post('/projects/:id/images-from-urls', wrap(async (req, res) => {
+  const p = project(req.params.id);
+  const urls = [...new Set((Array.isArray(req.body.urls) ? req.body.urls : []).map(String))].slice(0, 20);
+  if (!urls.length) throw bad('Chưa chọn ảnh nào');
+  if (urls.some((u) => !CDN.test(u))) throw bad('Chỉ tải được ảnh sản phẩm từ TikTok Shop hoặc Shopee');
+  let failed = 0;
+  await Promise.all(urls.map(async (u) => {
+    try {
+      const x = await fetch(u, { redirect: 'error', signal: AbortSignal.timeout(30e3) });
+      const ext = EXT[(x.headers.get('content-type') || '').split(';')[0]];
+      if (!x.ok || !ext || !['.jpg', '.png', '.webp'].includes(ext) || Number(x.headers.get('content-length') || 0) > 20e6) throw new Error('bad');
+      const buf = Buffer.from(await x.arrayBuffer());
+      if (buf.length > 20e6) throw new Error('big');
+      const name = newName(ext);
+      fs.writeFileSync(path.join(dir, name), buf);
+      await addFile(p, 'image', name, 'Ảnh sản phẩm' + ext);
+    } catch { failed++; }
+  }));
+  if (failed === urls.length) throw bad('Không tải được ảnh. Hãy lưu ảnh từ trang sản phẩm rồi kéo thả vào đây.');
+  res.json({ files: files(p.id), failed });
+}));
+
+const findFile = (id) => { const f = db.prepare('SELECT * FROM studio_files WHERE id=?').get(Number(id)); if (!f || !fs.existsSync(path.join(dir, f.filename))) throw bad('File không còn', 404); return f; };
+r.get('/files/:id', wrap((req, res) => {
+  const f = findFile(req.params.id), full = path.join(dir, f.filename);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (!req.query.download) return res.sendFile(full);
+  const p = project(f.project_id);
+  res.download(full, `${p.name.replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 80) || 'video'}-${f.id}${path.extname(f.filename)}`);
+}));
+r.delete('/files/:id', wrap((req, res) => {
+  const f = db.prepare('SELECT * FROM studio_files WHERE id=?').get(Number(req.params.id));
+  if (!f) throw bad('File không còn', 404);
+  if (jobOf(f.project_id)?.state === 'running') throw bad('Đang xử lý video, hãy chờ xong đã');
+  db.prepare('DELETE FROM studio_files WHERE id=?').run(f.id);
+  fs.rmSync(path.join(dir, f.filename), { force: true });
+  res.json({ files: files(f.project_id) });
+}));
+
+// Chép video đã dựng sang kho video của Hàng chờ & lịch đăng
+r.post('/files/:id/to-queue', wrap((req, res) => {
+  const f = findFile(req.params.id);
+  if (f.kind !== 'output') throw bad('Chỉ đưa được video đã xuất');
+  const name = newName('.mp4');
+  fs.copyFileSync(path.join(dir, f.filename), path.join(cfg.uploadDir, name));
+  const id = db.prepare('INSERT INTO media (filename, original_name, mime, size, created_at) VALUES (?,?,?,?,?)').run(name, f.original_name, 'video/mp4', f.size, Date.now()).lastInsertRowid;
+  res.json({ media_id: Number(id), duration: Math.round(f.duration), ai: !!f.ai });
+}));
+
+// ---------- Việc chạy lâu: mỗi dự án một việc, dựng video lần lượt ----------
+const jobs = new Map();
+let queue = Promise.resolve();
+const jobOf = (pid) => { const j = jobs.get(pid); return j ? { type: j.type, state: j.state, progress: j.progress, error: j.error, file_id: j.file_id } : null; };
+function startJob(pid, type, fn, serial) {
+  if (jobs.get(pid)?.state === 'running') throw bad('Đang có việc khác chạy cho video này, hãy chờ xong');
+  const job = { type, state: 'running', progress: 0, error: null, file_id: null };
+  jobs.set(pid, job);
+  const go = async () => {
+    try {
+      job.file_id = await fn(job); job.progress = 1; job.state = 'done';
+    } catch (e) { console.error('[studio]', type, e.message); job.error = e.message; job.state = 'failed'; }
+  };
+  if (serial) queue = queue.then(go); else go();
+}
+r.get('/projects/:id/job', wrap((req, res) => res.json({ job: jobOf(project(req.params.id).id) })));
+r.post('/projects/:id/cancel', wrap((req, res) => { const j = jobs.get(Number(req.params.id)); if (j?.state === 'running') { j.canceled = true; j.kill?.(); } res.json({ ok: true }); }));
+
+r.post('/projects/:id/voice', wrap((req, res) => {
+  const p = project(req.params.id), text = String(req.body.text || '').trim(), voiceId = String(req.body.voice_id || '').trim();
+  if (!text) throw bad('Chưa có lời thoại');
+  if (text.length > 5000) throw bad('Lời thoại dài quá 5.000 ký tự');
+  if (!voiceId) throw bad('Chưa chọn giọng đọc');
+  if (!vclip.settings().hasKey) throw bad('Chưa có khóa API Vclip');
+  startJob(p.id, 'voice', async (job) => {
+    const buf = await vclip.speak({ text, voiceId, speed: num(req.body.speed, 0.5, 2, 1) }, job);
+    const name = newName(buf.subarray(0, 4).toString('latin1') === 'RIFF' ? '.wav' : '.mp3');
+    fs.writeFileSync(path.join(dir, name), buf);
+    return addFile(p, 'voice', name, 'Giọng Vclip ' + new Date().toLocaleTimeString('vi-VN'), true);
+  });
+  res.json({ job: jobOf(p.id) });
+}));
+
+r.post('/projects/:id/render', upload(8e6, 120), wrap((req, res) => {
+  const p = project(req.params.id);
+  let s; try { s = JSON.parse(req.body.spec); } catch { throw bad('Dữ liệu dựng video không hợp lệ'); }
+  const caps = req.files || [];
+  const items = (Array.isArray(s.items) ? s.items : []).map((it) => {
+    const f = fileOf(it.file_id, p.id);
+    if (!f || !['image', 'clip'].includes(f.kind)) throw bad('Có clip hoặc ảnh đã bị xóa, hãy bỏ khỏi danh sách');
+    if (f.kind === 'image') return { f, file: path.join(dir, f.filename), image: true, hasAudio: false, start: 0, seconds: num(it.seconds, 0.5, 30, 3) };
+    const start = num(it.start, 0, f.duration, 0), end = num(it.end, 0, f.duration, f.duration);
+    if (end - start < 0.2) throw bad(`Đoạn cắt của "${f.original_name}" quá ngắn, kiểm tra giây bắt đầu và kết thúc`);
+    return { f, file: path.join(dir, f.filename), image: false, hasAudio: !!f.has_audio, start, seconds: end - start };
+  });
+  if (!items.length) throw bad('Hãy thêm ít nhất một clip hoặc ảnh');
+  if (items.length > 40 || items.reduce((n, x) => n + x.seconds, 0) > 600) throw bad('Video dài tối đa 10 phút và 40 đoạn');
+  const audio = (id, kind) => { if (!id) return null; const f = fileOf(id, p.id); if (!f || f.kind !== kind) throw bad('File âm thanh không còn'); return f; };
+  const voice = audio(s.voice_id, 'voice'), music = audio(s.music_id, 'music');
+  if (voice && voice.duration > 600) throw bad('Giọng đọc dài quá 10 phút');
+  const ov = Array.isArray(s.overlays) ? s.overlays : [];
+  if (ov.length !== caps.length) throw bad('Thiếu ảnh phụ đề');
+  const overlays = ov.map((o, i) => ({ file: caps[i].path, y: Math.round(num(o.y, 0, 1900, 1300)), from: num(o.from, 0, 600, 0), to: num(o.to, 0, 600, 0) }));
+  const ai = items.some((x) => x.f.ai) || !!voice?.ai;
+  startJob(p.id, 'render', async (job) => {
+    const tmp = fs.mkdtempSync(path.join(dir, 'tmp-')), name = newName('.mp4');
+    try {
+      await render({
+        items, overlays, fit: s.fit === 'blur' ? 'blur' : 'cover', clipVolume: num(s.clip_volume, 0, 1, voice ? 0.2 : 1),
+        voice: voice && path.join(dir, voice.filename), voiceSeconds: voice?.duration || 0,
+        music: music && path.join(dir, music.filename), musicVolume: num(s.music_volume, 0, 1, 0.15),
+      }, path.join(dir, name), tmp, job);
+      const id = await addFile(p, 'output', name, p.name + '.mp4', ai);
+      db.prepare('UPDATE studio_projects SET updated_at=? WHERE id=?').run(Date.now(), p.id);
+      return id;
+    } catch (e) { fs.rmSync(path.join(dir, name), { force: true }); throw e; } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      for (const c of caps) fs.rmSync(c.path, { force: true });
+    }
+  }, true);
+  req.files = []; // từ đây việc dựng video tự dọn ảnh phụ đề
+  res.json({ job: jobOf(p.id) });
+}));
+
+module.exports = r;

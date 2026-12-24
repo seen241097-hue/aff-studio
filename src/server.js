@@ -137,7 +137,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-app.get(['/app.js', '/shopee.js', '/top.js', '/account.js', '/index.html'], (req, res) => assets.send(res, req.path.slice(1)));
+app.get(['/app.js', '/shopee.js', '/top.js', '/account.js', '/studio.js', '/index.html'], (req, res) => assets.send(res, req.path.slice(1)));
 
 // ---------- Kết nối tài khoản TikTok (OAuth) ----------
 
@@ -156,6 +156,7 @@ app.get('/auth/tiktok', (req, res) => {
 app.use('/api/sp', require('./shopee-routes'));
 app.use('/api/top', require('./top-routes'));
 app.use('/api/market', require('./market-routes'));
+app.use('/api/studio', require('./studio-routes'));
 
 app.get('/api/config', (req, res) => res.json({ tiktokEnabled: cfg.tiktokEnabled, demo: cfg.demo, redirectUri: cfg.redirectUri,
   desktop: cfg.isExe, version: require('../package.json').version }));

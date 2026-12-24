@@ -228,6 +228,26 @@ CREATE TABLE IF NOT EXISTS market_snaps (
 );
 `);
 
+// Làm video: dự án theo sản phẩm và các file ảnh, clip, âm thanh, video đã xuất
+db.exec(`
+CREATE TABLE IF NOT EXISTS studio_projects (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL, link TEXT, platform TEXT, price REAL,
+  data TEXT NOT NULL DEFAULT '{}',   -- JSON: danh sách đoạn, lời thoại, tùy chọn
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS studio_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES studio_projects(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,                -- image | clip | music | voice | output
+  filename TEXT NOT NULL, original_name TEXT, size INTEGER,
+  duration REAL, width INTEGER, height INTEGER, has_audio INTEGER, ai INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_studio_files ON studio_files(project_id, kind);
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
+`);
+
 // Bổ sung cột cho cơ sở dữ liệu cũ
 const cols = db.prepare('PRAGMA table_info(oauth_states)').all().map((c) => c.name);
 if (!cols.includes('verifier')) db.exec('ALTER TABLE oauth_states ADD COLUMN verifier TEXT');

@@ -226,6 +226,11 @@ async function marketClick(e) {
     const p = find(b.dataset.mkstar);
     try { await api(`/market/${mk.platform}/${encodeURIComponent(p.item_id)}`, { method: 'PATCH', body: { starred: !p.starred } }); p.starred = !p.starred; drawMarket(); } catch (err) { toast(err.message, true); }
   }
+  if ((b = t('[data-mkvideo]'))) {
+    const p = find(b.dataset.mkvideo);
+    try { await openStudio({ name: p.name, link: p.link || '', price: p.price }); } catch (err) { toast(err.message, true); }
+    return;
+  }
   if ((b = t('[data-mkplan]'))) {
     const p = find(b.dataset.mkplan);
     try {
@@ -266,7 +271,7 @@ function drawMarket() {
       <td class="num">${p.growth == null ? '–' : `<span style="color:${p.growth > 0 ? 'var(--accent)' : 'inherit'}" title="${nf.format(p.growth_total)} trong ${p.growth_days} ngày">${p.growth > 0 ? '+' : ''}${short(Math.round(p.growth))}</span>`}</td>
       <td class="num">${dash(p.price, money)}</td><td class="num">${ratePct(p.commission_rate)}</td><td class="num">${dash(p.commission, vnd)}</td><td class="num" style="white-space:nowrap">${p.rating ? '★ ' + Number(p.rating).toFixed(1) : '–'}</td>
       <td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-mkstar="${esc(p.item_id)}" aria-pressed="${p.starred}" aria-label="Đánh dấu ${esc(p.name)}">${p.starred ? '★' : '☆'}</button>
-        ${mk.platform === 'shopee' && /^\d+$/.test(p.item_id) && p.link ? `<button class="btn sm primary" data-mkplan="${esc(p.item_id)}">Làm video</button>` : ''}</div></td></tr>`).join('')}
+        <button class="btn sm primary" data-mkvideo="${esc(p.item_id)}">Làm video</button>${mk.platform === 'shopee' && /^\d+$/.test(p.item_id) && p.link ? `<button class="btn sm" data-mkplan="${esc(p.item_id)}">Lưu nghiên cứu</button>` : ''}</div></td></tr>`).join('')}
   </tbody></table></div>${list.length > mk.limit ? '<div class="row" style="justify-content:center;margin-top:12px"><button class="btn" id="mk-more">Xem thêm</button></div>' : ''}`
     : `<div class="panel empty">${none || 'Không có sản phẩm phù hợp với bộ lọc.'}</div>`}`;
 }

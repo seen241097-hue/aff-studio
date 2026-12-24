@@ -45,6 +45,14 @@
   + TikTok Shop: xuất danh sách từ công cụ số liệu như FastMoss, Kalodata.
   + Nhập lại sau vài ngày để thấy sản phẩm nào đang tăng nhanh.
 - Tài khoản > "Chi tiết": xem điểm, số liệu và gợi ý cho từng tài khoản TikTok.
+- Làm video: dán link sản phẩm, bấm "Tạo video mới", rồi làm lần lượt:
+  1. Sản phẩm: bấm "Lấy ảnh từ link", trang sản phẩm mở ra thì bấm "Đọc ảnh
+     trên trang" và chọn ảnh. Cũng có thể kéo thả hoặc dán ảnh.
+  2. Video: thêm clip, cắt, đổi thứ tự. Hoặc chọn "Làm bằng AIdancing" để
+     chép sẵn nội dung, tạo trên web AIdancing rồi đưa video về.
+  3. Lồng tiếng: viết lời thoại, bấm "Khóa và giọng Vclip" để dán khóa API và
+     mã giọng. App luôn hỏi trước khi dùng credit.
+  4. Xuất video, xem lại rồi bấm "Đưa vào hàng chờ" hoặc "Lưu".
 - Top sản phẩm > Đơn của tôi:
   + Đơn Shopee tự có trong bảng. Đơn TikTok Shop: tải báo cáo đơn affiliate
     trong TikTok Shop (CSV hoặc Excel), bấm "Nhập báo cáo", chọn tài khoản.

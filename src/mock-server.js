@@ -171,6 +171,24 @@ const server = http.createServer(async (req, res) => {
 
   if (p === '/shopee/graphql') return handleShopee(req, res, body);
 
+  // Vclip giả lập: khóa "demo", trả về tiếng bíp dài theo số ký tự
+  if (p === '/vclip/json-rpc') {
+    const { method, input = {} } = JSON.parse(body.toString() || '{}');
+    if (req.headers.authorization !== 'Bearer demo') return json(res, 200, { error: { code: 'INTERNAL_ERROR', message: 'Unauthorized' } });
+    if (method === 'ttsLongText') return json(res, 200, { projectExportId: `x-${Math.max(1, Math.round(input.text.length / 15 / (input.speed || 1)))}` });
+    const s = Number(String(input.projectExportId).split('-')[1]);
+    if (!String(input.projectExportId).startsWith('x-')) return json(res, 200, { error: { code: 'NOT_FOUND', message: 'Export not found' } });
+    return json(res, 200, { state: 'completed', url: `http://127.0.0.1:${PORT}/vclip/audio?s=${s}` });
+  }
+  if (p === '/vclip/audio') {
+    const n = 16000 * Number(url.searchParams.get('s')), wav = Buffer.alloc(44 + n * 2);
+    wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.sin(i * 0.17) * 9000), 44 + i * 2);
+    res.writeHead(200, { 'Content-Type': 'audio/wav' });
+    return res.end(wav);
+  }
+
   if (p === '/v2/auth/authorize/') {
     // giả lập người dùng bấm "Cho phép"
     const open_id = '-000' + rnd();

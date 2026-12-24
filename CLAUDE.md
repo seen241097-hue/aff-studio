@@ -36,7 +36,7 @@ Yêu cầu Node ≥ 22.13, vì dùng `node:sqlite` (không có thư viện nativ
 electron/main.js       Cửa sổ, khay hệ thống, auto-login token, cửa sổ tài khoản, --demo, --smoke-test
 electron/preload.js    window.affDesktop (openAccount, clearAccount, openDemo, relaunch, openDataFolder, info)
 src/main.js            Điểm vào khi chạy bằng dòng lệnh (CLI)
-src/config.js          Đọc .env (CLI) hoặc %APPDATA%/AFF Studio/cau-hinh.txt (app); AFF_DATA_DIR do Electron đặt
+src/config.js          Đọc .env (CLI) hoặc %APPDATA%/aff-studio/cau-hinh.txt (app); AFF_DATA_DIR do Electron đặt
 src/server.js          Express: đăng nhập, /auto-login, OAuth TikTok, API /api/*, /api/status, /api/settings
                        /auth/tiktok/callback nằm trước lớp kiểm tra đăng nhập vì OAuth chạy ở trình duyệt ngoài
 src/tiktok.js          Token (mã hóa), refresh, user info, creator_info, đăng video theo khúc, status, video list
@@ -46,13 +46,17 @@ src/shopee-import.js   Đọc báo cáo đơn CSV/Excel của Shopee (thủ côn
 src/xlsx.js            Đọc sheet đầu của file .xlsx, không cần thư viện
 src/market.js          Sản phẩm của sàn: bảng market_products + market_snaps (mốc lượt bán theo ngày), điểm tiềm năng, tự lấy từ API Shopee mỗi ngày
 src/market-routes.js   /api/market/:platform (shopee | tiktok): danh sách, nhập file, đồng bộ, đánh dấu
+src/ffmpeg.js          Chạy ffmpeg đi kèm (gói ffmpeg-static, asarUnpack khi đóng gói): run, probe, selfTest (smoke test gọi)
+src/studio-render.js   Dựng video dọc: mỗi đoạn thành file tạm rồi nối, chồng PNG chữ, trộn tiếng gốc + nhạc + giọng
+src/studio-routes.js   /api/studio: dự án, file, tải ảnh đã chọn, giọng Vclip, xuất video, đưa sang hàng chờ. File ở data/studio
+src/vclip.js           Client Vclip (JSON-RPC, lỗi vẫn trả HTTP 200). Khóa mã hóa trong bảng kv, đổi trong app không cần khởi động lại
 src/account-score.js   Chi tiết và chấm điểm tài khoản TikTok (thang điểm riêng của app)
 src/top-routes.js      /api/top: xếp hạng sản phẩm từ sp_orders + tt_orders, nhập báo cáo TikTok Shop
 src/shopee-routes.js   /api/sp/* (accounts, search, products, links, videos, results)
 src/db.js              Lược đồ SQLite, giao dịch db.transaction(fn)(), migration nhỏ (ALTER)
 src/crypto.js          AES-256-GCM cho token/secret, ký cookie phiên
 src/mock-server.js     TikTok + Shopee giả lập; Shopee demo nhận Secret = "demo" và kiểm tra chữ ký
-public/                Giao diện JS thuần, không build: index.html, app.js (TikTok, Tổng quan, Cài đặt), shopee.js, top.js (Top sản phẩm: của sàn + đơn của tôi), account.js (chi tiết tài khoản), style.css
+public/                Giao diện JS thuần, không build: index.html, app.js (TikTok, Tổng quan, Cài đặt), shopee.js, top.js (Top sản phẩm: của sàn + đơn của tôi), account.js (chi tiết tài khoản), studio.js (Làm video), style.css
 docs/                  GitHub Pages: trang chủ, terms, privacy, file xác minh URL của TikTok (không xóa)
 release-files/         HUONG-DAN.txt và RELEASE.md đính kèm khi phát hành
 build-res/icon.ico     Icon cho bản Windows
@@ -85,6 +89,8 @@ build-res/icon.ico     Icon cho bản Windows
 - Đơn affiliate TikTok Shop nằm ở bảng `tt_orders`, chỉ có khi người dùng nhập file (Login Kit không cho lấy đơn). Tên cột báo cáo TikTok Shop cũng mới chỉ đoán, chưa đối chiếu với file thật.
 - Người dùng đã kết nối được tài khoản TikTok đầu tiên qua Sandbox (24/12/2026).
 - Dữ liệu sàn: không cào web. Shopee lấy từ CSV "Lấy link hàng loạt" hoặc Open API; TikTok Shop lấy từ file xuất của công cụ bên thứ ba. Tên cột các file này chưa đối chiếu với file thật.
+- Làm video: chữ và phụ đề do canvas vẽ thành PNG (ffmpeg đi kèm có thể không có `drawtext`), giờ phụ đề chia theo số ký tự nên chỉ gần đúng. Lấy ảnh sản phẩm qua cửa sổ Electron người dùng tự xem (IPC `grab-*`), không tải trang từ máy chủ, không vượt captcha. AIdancing không có API tự đăng ký: chỉ mở web và chép nội dung, không tự bấm.
+- API Vclip viết theo trang giới thiệu công khai, mới thử với máy chủ giả (khóa demo là `demo`), **chưa thử với khóa thật**. Cách đọc ảnh cũng chưa thử với trang TikTok Shop/Shopee thật.
 - Việc nên làm tiếp:
   - Hỗ trợ người dùng hoàn tất Sandbox và video demo.
   - Kiểm tra trường báo cáo Shopee với tài khoản thật.

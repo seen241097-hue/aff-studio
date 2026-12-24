@@ -151,6 +151,46 @@ ipcMain.handle('open-account', (e, { key, title, url }) => {
   return true;
 });
 
+// ---------- Lấy ảnh sản phẩm: người dùng tự mở trang, app chỉ đọc các ảnh đang hiện trên trang đó ----------
+let grabWin = null;
+ipcMain.handle('grab-open', (e, url) => {
+  if (!ALLOWED_START.test(String(url))) return false;
+  if (grabWin && !grabWin.isDestroyed()) {
+    if (grabWin.startUrl !== url) { grabWin.startUrl = url; grabWin.loadURL(url).catch(() => {}); }
+    grabWin.show(); grabWin.focus(); return true;
+  }
+  grabWin = new BrowserWindow({
+    width: 1100, height: 820, title: 'Trang sản phẩm – AFF Studio', icon: ICON, autoHideMenuBar: true,
+    webPreferences: { partition: 'persist:shop-view', contextIsolation: true, sandbox: true },
+  });
+  grabWin.startUrl = url;
+  grabWin.removeMenu();
+  grabWin.webContents.setWindowOpenHandler(({ url: u }) => { if (/^https:\/\//.test(u)) grabWin.loadURL(u).catch(() => {}); return { action: 'deny' }; });
+  grabWin.on('closed', () => { grabWin = null; });
+  grabWin.loadURL(url).catch(() => {}); // lỗi mạng đã hiện ngay trong cửa sổ
+  return true;
+});
+const GRAB_JS = `(() => {
+  const out = new Map();
+  const add = (u, area) => {
+    if (!/^https:/.test(u || '')) return;
+    if (/susercontent\\.com/.test(u)) { u = u.replace(/@resize[^/?]*/, '').replace(/_tn$/, ''); area = Math.max(area, 90000); }
+    if (area >= 40000 && !/\\.svg/.test(u)) out.set(u, Math.max(area, out.get(u) || 0));
+  };
+  const meta = (p) => document.querySelector('meta[property="' + p + '"]')?.content || '';
+  add(meta('og:image'), 1e7);
+  for (const i of document.images) if (i.getBoundingClientRect().width >= 40) add(i.currentSrc || i.src, i.naturalWidth * i.naturalHeight);
+  return { title: (document.querySelector('h1')?.innerText || meta('og:title') || '').trim().slice(0, 300), images: [...out.keys()].slice(0, 40) };
+})()`;
+ipcMain.handle('grab-read', async () => {
+  if (!grabWin || grabWin.isDestroyed()) return null;
+  try {
+    const r = await grabWin.webContents.executeJavaScript(GRAB_JS);
+    return { title: String(r?.title || '').slice(0, 300), images: (Array.isArray(r?.images) ? r.images : []).filter((u) => typeof u === 'string' && u.startsWith('https://')).slice(0, 40) };
+  } catch { return null; }
+});
+ipcMain.handle('grab-close', () => { grabWin?.close(); });
+
 ipcMain.handle('clear-account', async (e, { key }) => {
   if (!/^[a-z0-9-]{1,40}$/.test(String(key))) return false;
   accountWindows.get(key)?.close();
@@ -215,6 +255,8 @@ async function smokeTest() {
       out(`shopee search: ${s.items.length} sản phẩm`);
       if (!s.items.length) throw new Error('không tìm được sản phẩm');
     }
+    await require('../src/ffmpeg').selfTest();
+    out('ffmpeg ok');
     const page = await (await fetch(`${baseUrl}/`, { headers: h })).text();
     if (!page.includes('AFF Studio')) throw new Error('trang chính không tải được');
     out('SMOKE OK');

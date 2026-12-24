@@ -82,7 +82,7 @@ function route() {
   if (params.get('ok')) toast(`Đã kết nối ${params.get('ok')}`);
   if (params.get('err')) toast(params.get('err'), true);
   if (params.toString()) history.replaceState(null, '', '#' + tab);
-  view.onclick = null; view.onchange = null;
+  view.onclick = null; view.onchange = null; view.oninput = null;
   ({ overview: renderOverview, accounts: renderAccounts, queue: renderQueue, analytics: renderAnalytics, settings: renderSettings,
     ...(window.EXTRA_ROUTES || {}) }[tab] || renderOverview)()
     .catch((e) => { view.innerHTML = `<div class="empty">Lỗi: ${esc(e.message)}</div>`; });
@@ -347,6 +347,13 @@ async function renderQueue() {
   $('#submit').addEventListener('click', submitPost);
 
   compose.selected.clear(); compose.mediaId = null; compose.duration = null;
+  // Video vừa dựng ở mục Làm video
+  const pre = compose.preset; compose.preset = null;
+  if (pre) {
+    compose.mediaId = pre.mediaId; compose.duration = pre.duration;
+    $('#aigc').checked = pre.ai;
+    $('#drop-inner').innerHTML = `<video src="/api/media/${pre.mediaId}/file" controls muted playsinline></video><div><b>${esc(pre.name)}</b></div><div class="small">Video từ mục Làm video ✓</div>`;
+  }
   setMode(compose.mode);
   await drawQueue();
 }
@@ -664,6 +671,11 @@ async function renderSettings() {
       <label class="f">Client key<input type="text" name="TIKTOK_CLIENT_KEY" value="${esc(s.TIKTOK_CLIENT_KEY)}" autocomplete="off"></label>
       <label class="f">Client secret<input type="password" name="TIKTOK_CLIENT_SECRET" placeholder="${s.TIKTOK_CLIENT_SECRET_SET ? 'Đã lưu – để trống = giữ nguyên' : 'Chưa có'}" autocomplete="new-password"></label>
     </section>
+    <section class="panel" style="display:flex;flex-direction:column;gap:12px;align-items:flex-start" aria-labelledby="set-vc">
+      <h2 id="set-vc">Giọng đọc Vclip</h2>
+      <p class="small" style="margin:0">Dùng cho phần lồng tiếng ở mục Làm video. Lưu riêng, không cần khởi động lại.</p>
+      <button class="btn" type="button" id="set-vclip">Khóa và giọng Vclip</button>
+    </section>
     <section class="panel kv" aria-labelledby="set-run">
       <h2 id="set-run" style="grid-column:1/-1">Vận hành</h2>
       <label class="f">Đồng bộ số liệu mỗi (phút)<input type="text" inputmode="numeric" name="SYNC_INTERVAL_MINUTES" value="${esc(s.SYNC_INTERVAL_MINUTES)}"></label>
@@ -682,6 +694,7 @@ async function renderSettings() {
       <span class="small">Dữ liệu: ${esc(s.dataDir)}</span>
     </div>
   </form>`;
+  $('#set-vclip').onclick = async () => { try { st_.vclip = await api('/studio/vclip'); vclipDialog(); } catch (e) { toast(e.message, true); } };
   $('#set-folder')?.addEventListener('click', () => window.affDesktop.openDataFolder());
   $('#set-form').onsubmit = async (e) => {
     e.preventDefault();
