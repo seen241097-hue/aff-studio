@@ -170,6 +170,15 @@ const scriptSample = (images) => ({ facts: ['Có móc treo tường', 'Một th�
     { shot: 'Dùng ảnh sản phẩm', voice: 'Ai thấy hợp thì xem giá trong giỏ nha.', seconds: 4, image: images ? 1 : 0, prompt: '' }],
     caption: 'Góc bếp gọn hơn với khăn giấy treo tường.', hashtags: ['#giadung', '#donnhadontet', '#gocbep'] });
 
+// Yêu cầu sửa lời thoại: lần đầu cố ý trả ngắn để thử việc nhờ viết lại
+const rewriteSample = (prompt) => {
+  const want = Number(prompt.match(/cần dài khoảng (\d+) ký tự/)[1]), n = prompt.includes('<ban_vua_viet>') ? want : want * 0.6;
+  const s = ['Nhà đông người thì giấy hết nhanh lắm.', 'Để một bịch ở bếp, lúc cần chỉ việc rút.', 'Ăn xong lau bàn cũng tiện.', 'Khách tới chơi có sẵn giấy mời khách.'];
+  let t = ''; for (let i = 0; t.length < n - 40; i++) t += s[i % s.length] + ' ';
+  return { voice: t + 'Ai thấy hợp thì xem giá trong giỏ nha.' };
+};
+const aiSample = (prompt, images) => (prompt.includes('<loi_thoai>') ? rewriteSample(prompt) : scriptSample(images));
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const p = url.pathname;
@@ -182,7 +191,7 @@ const server = http.createServer(async (req, res) => {
     if ((req.headers['x-api-key'] || req.headers.authorization?.replace('Bearer ', '')) !== 'demo') return json(res, 401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
     if (p.endsWith('models')) return json(res, 200, { data: [], has_more: false, first_id: null, last_id: null });
     const b = JSON.parse(body.toString()), images = b.messages[0].content.filter((c) => c.type === 'image').length;
-    const out = scriptSample(images);
+    const out = aiSample(b.messages[0].content.at(-1).text, images);
     await new Promise((ok) => setTimeout(ok, 700));
     return json(res, 200, { id: 'msg_demo', type: 'message', role: 'assistant', model: b.model, stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
       content: [{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text: JSON.stringify(out) }] });
@@ -194,16 +203,16 @@ const server = http.createServer(async (req, res) => {
     if (!['demo', 'hetluot', 'hetsach'].includes(key)) return json(res, 400, { error: { code: 400, message: 'API key not valid.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } });
     if (req.method === 'GET') return json(res, 200, { models: [] });
     if (key === 'hetsach' || (key === 'hetluot' && !p.includes('lite'))) return json(res, 429, { error: { code: 429, message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } });
-    const images = JSON.parse(body.toString()).contents[0].parts.filter((x) => x.inlineData).length;
+    const parts = JSON.parse(body.toString()).contents[0].parts, images = parts.filter((x) => x.inlineData).length;
     await new Promise((ok) => setTimeout(ok, 700));
-    return json(res, 200, { candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text: 'nghĩ', thought: true }, { text: JSON.stringify(scriptSample(images)) }] } }] });
+    return json(res, 200, { candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text: 'nghĩ', thought: true }, { text: JSON.stringify(aiSample(parts.at(-1).text, images)) }] } }] });
   }
 
   // Vclip giả lập: khóa "demo", trả về tiếng bíp dài theo số ký tự
   if (p === '/vclip/json-rpc') {
     const { method, input = {} } = JSON.parse(body.toString() || '{}');
     if (req.headers.authorization !== 'Bearer demo') return json(res, 200, { error: { code: 'INTERNAL_ERROR', message: 'Unauthorized' } });
-    if (method === 'ttsLongText') return json(res, 200, { projectExportId: `x-${Math.max(1, Math.round(input.text.length / 15 / (input.speed || 1)))}` });
+    if (method === 'ttsLongText') return json(res, 200, { projectExportId: `x-${Math.max(1, Math.round(input.text.length / 25 / (input.speed || 1)))}` });
     const s = Number(String(input.projectExportId).split('-')[1]);
     if (!String(input.projectExportId).startsWith('x-')) return json(res, 200, { error: { code: 'NOT_FOUND', message: 'Export not found' } });
     return json(res, 200, { state: 'completed', url: `http://127.0.0.1:${PORT}/vclip/audio?s=${s}` });

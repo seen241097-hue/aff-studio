@@ -91,7 +91,9 @@ build-res/icon.ico     Icon cho bản Windows
 - Người dùng đã kết nối được tài khoản TikTok đầu tiên qua Sandbox (24/12/2026).
 - Dữ liệu sàn: không cào web. Shopee lấy từ CSV "Lấy link hàng loạt" hoặc Open API; TikTok Shop lấy từ file xuất của công cụ bên thứ ba. Tên cột các file này chưa đối chiếu với file thật.
 - Làm video: chữ và phụ đề do canvas vẽ thành PNG (ffmpeg đi kèm có thể không có `drawtext`), giờ phụ đề chia theo số ký tự nên chỉ gần đúng. Lấy ảnh sản phẩm qua cửa sổ Electron người dùng tự xem (IPC `grab-*`), không tải trang từ máy chủ, không vượt captcha. AIdancing không có API tự đăng ký: chỉ mở web và chép nội dung, không tự bấm.
-- API Vclip viết theo trang giới thiệu công khai, mới thử với máy chủ giả (khóa demo là `demo`, cả cho Claude và Gemini), **chưa thử với khóa thật**. Đọc ảnh từ trang TikTok Shop thật đã chạy được (người dùng xác nhận 24/12/2026), Shopee thì chưa thử.
+- Gemini và Vclip đã chạy được với khóa thật của người dùng (24/12/2026); khóa Claude thật thì chưa thử. Khóa demo của cả ba là `demo`.
+- Giọng Vclip thật đọc khoảng 25 ký tự mỗi giây. App đo lại theo từng giọng sau mỗi lần tạo (`kv.vclip_rates`), chưa đo thì dùng 21. Độ dài kịch bản và nút "AI sửa" lời thoại đều tính theo số này.
+- Đọc ảnh từ trang TikTok Shop thật đã chạy được (người dùng xác nhận 24/12/2026), Shopee thì chưa thử.
 - "AI tự làm từ link": mỗi lần người dùng bấm chỉ mở đúng một trang sản phẩm, tự đọc khi trang tải xong. Gặp đăng nhập hay captcha thì chờ người dùng làm, không tự điền, không vượt. Phiên đăng nhập nằm ở `persist:shop-view`.
 - Việc nên làm tiếp:
   - Hỗ trợ người dùng hoàn tất Sandbox và video demo.

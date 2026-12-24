@@ -57,7 +57,9 @@
   3. Video: thêm clip, cắt, đổi thứ tự. Hoặc chọn "Làm bằng AIdancing" để
      chép sẵn nội dung, tạo trên web AIdancing rồi đưa video về.
   4. Lồng tiếng: viết lời thoại, bấm "Khóa và giọng Vclip" để dán khóa API và
-     mã giọng. App luôn hỏi trước khi dùng credit.
+     mã giọng. App luôn hỏi trước khi dùng credit. Lời ngắn quá hay dài quá
+     thì chọn độ dài rồi bấm "AI sửa", không ưng thì "Lấy lại lời cũ". Sửa
+     lời xong phải tạo lại giọng đọc.
   5. Xuất video, xem lại rồi bấm "Đưa vào hàng chờ" hoặc "Lưu".
 - Top sản phẩm > Đơn của tôi:
   + Đơn Shopee tự có trong bảng. Đơn TikTok Shop: tải báo cáo đơn affiliate

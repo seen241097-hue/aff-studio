@@ -8,6 +8,7 @@ Lần đầu mở, Windows có thể hiện "Windows protected your PC". Bấm *
 
 ## Có gì trong bản này
 
+- **Mới (1.7.0): AI sửa lời thoại.** Trong phần Lồng tiếng, chọn dài hơn, ngắn hơn, vừa với video hoặc số giây, ghi thêm ý muốn sửa rồi bấm "AI sửa". Có nút lấy lại lời cũ. App đo tốc độ thật của từng giọng Vclip nên ước tính thời lượng sát hơn, và AI viết kịch bản không còn bị ngắn.
 - **Mới (1.6.0): AI tự làm từ link.** Dán link sản phẩm, app mở trang, đọc thông tin và ảnh, rồi AI chấm từng ảnh, viết kịch bản, lời thoại và prompt tạo video cho từng cảnh. Có ô yêu cầu riêng cho AI và nút ghép ảnh theo kịch bản. Trang hỏi đăng nhập hay xác minh thì bạn tự làm một lần.
 - **Mới (1.5.0): mục Làm video.** Dán link sản phẩm TikTok Shop hoặc Shopee, chọn ảnh ngay từ trang sản phẩm, ghép clip và ảnh thành video dọc 1080×1920 có chữ, phụ đề và nhạc. AI viết kịch bản, lời thoại, mô tả và hashtag (bằng khóa Gemini miễn phí hoặc Claude trả phí của bạn, hoặc chép sang chatbot). Lồng tiếng bằng Vclip (cần khóa API của bạn), chuẩn bị sẵn nội dung cho AIdancing, rồi đưa video vào Hàng chờ để duyệt đăng. App đi kèm FFmpeg (giấy phép GPL-3.0, chạy như chương trình riêng, https://ffmpeg.org).
 - **Mới (1.4.0): sản phẩm hot và tiềm năng của sàn.** Nhập danh sách sản phẩm của Shopee hoặc TikTok Shop (CSV, Excel), app chấm điểm tiềm năng, xếp hạng bán chạy, tăng nhanh, hoa hồng cao. Có Open API Shopee thì tự cập nhật mỗi ngày.

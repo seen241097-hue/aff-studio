@@ -86,6 +86,18 @@ r.post('/projects/:id/script', wrap((req, res) => {
   res.json({ job: jobOf(p.id) });
 }));
 
+// Sửa lời thoại: trả chữ mới về qua việc đang chạy, giao diện tự thay và giữ bản cũ để lấy lại
+r.post('/projects/:id/rewrite', wrap((req, res) => {
+  const p = project(req.params.id), b = req.body || {}, text = String(b.text || '').trim();
+  if (!ai.settings()[b.provider]) throw bad('Chưa có khóa API cho AI đang chọn');
+  if (!text) throw bad('Chưa có lời thoại để sửa');
+  if (text.length > 5000) throw bad('Lời thoại dài quá 5.000 ký tự');
+  const o = { provider: b.provider, text, wish: b.wish, notes: b.notes, page: b.page, chars: Math.round(num(b.chars, 40, 4500, text.length)) };
+  const facts = p.script ? JSON.parse(p.script).facts : [];
+  startJob(p.id, 'rewrite', async (job) => { job.text = await ai.rewrite({ name: p.name, facts }, o, job); return null; });
+  res.json({ job: jobOf(p.id) });
+}));
+
 // ---------- Dự án ----------
 r.get('/projects', wrap((req, res) => {
   res.json({ projects: db.prepare(`SELECT p.id, p.name, p.link, p.platform, p.price, p.updated_at,
@@ -198,7 +210,7 @@ r.post('/files/:id/to-queue', wrap((req, res) => {
 // ---------- Việc chạy lâu: mỗi dự án một việc, dựng video lần lượt ----------
 const jobs = new Map();
 let queue = Promise.resolve();
-const jobOf = (pid) => { const j = jobs.get(pid); return j ? { type: j.type, state: j.state, progress: j.progress, error: j.error, file_id: j.file_id } : null; };
+const jobOf = (pid) => { const j = jobs.get(pid); return j ? { type: j.type, state: j.state, progress: j.progress, error: j.error, file_id: j.file_id, text: j.text } : null; };
 function startJob(pid, type, fn, serial) {
   if (jobs.get(pid)?.state === 'running') throw bad('Đang có việc khác chạy cho video này, hãy chờ xong');
   const job = { type, state: 'running', progress: 0, error: null, file_id: null };
@@ -220,10 +232,12 @@ r.post('/projects/:id/voice', wrap((req, res) => {
   if (!voiceId) throw bad('Chưa chọn giọng đọc');
   if (!vclip.settings().hasKey) throw bad('Chưa có khóa API Vclip');
   startJob(p.id, 'voice', async (job) => {
-    const buf = await vclip.speak({ text, voiceId, speed: num(req.body.speed, 0.5, 2, 1) }, job);
+    const speed = num(req.body.speed, 0.5, 2, 1), buf = await vclip.speak({ text, voiceId, speed }, job);
     const name = newName(buf.subarray(0, 4).toString('latin1') === 'RIFF' ? '.wav' : '.mp3');
     fs.writeFileSync(path.join(dir, name), buf);
-    return addFile(p, 'voice', name, 'Giọng Vclip ' + new Date().toLocaleTimeString('vi-VN'), true);
+    const id = await addFile(p, 'voice', name, 'Giọng Vclip ' + new Date().toLocaleTimeString('vi-VN'), true);
+    vclip.learnRate({ text, voiceId, speed, seconds: db.prepare('SELECT duration FROM studio_files WHERE id=?').get(id).duration });
+    return id;
   });
   res.json({ job: jobOf(p.id) });
 }));

@@ -50,7 +50,7 @@ async function renderStudio() {
   };
 }
 
-const ST_DEFAULT = { items: [], fit: 'cover', clip_volume: null, music_volume: 0.15, music_id: null, voice_id: null, script: '', caption: true, heading: '', speed: 1, vclip_voice: '', ai: { provider: 'gemini', seconds: 20, style: 'daily', notes: '', wish: '', page: '' } };
+const ST_DEFAULT = { items: [], fit: 'cover', clip_volume: null, music_volume: 0.15, music_id: null, voice_id: null, script: '', script_prev: '', rw_len: 'longer', rw_wish: '', caption: true, heading: '', speed: 1, vclip_voice: '', ai: { provider: 'gemini', seconds: 20, style: 'daily', notes: '', wish: '', page: '' } };
 
 async function renderStudioProject() {
   const id = st_.id;
@@ -83,7 +83,11 @@ async function renderStudioProject() {
     <div id="st-video" style="display:flex;flex-direction:column;gap:14px"></div></section>
   <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h4"><div class="row" style="justify-content:space-between"><h2 id="st-h4">4. Lồng tiếng</h2><button class="btn sm" id="st-vkey">Khóa và giọng Vclip</button></div>
     <label class="f">Lời thoại<textarea id="st-script" rows="5" maxlength="5000" placeholder="Bếp nhà mình hay thiếu chỗ để khăn giấy?…">${esc(d.script)}</textarea></label>
-    <div id="st-count" class="small"></div><div id="st-voice"></div></section>
+    <div id="st-count" class="small"></div>
+    <div class="row" style="align-items:flex-end"><label class="f" style="flex:3 1 280px">Nhờ AI sửa lời thoại<input type="text" id="rw-wish" maxlength="1000" value="${esc(d.rw_wish)}" placeholder="Có thể để trống. Ví dụ: vui hơn, thêm đoạn nhà có khách"></label>
+      <label class="f">Độ dài<select id="rw-len">${[['longer', 'Dài hơn'], ['shorter', 'Ngắn hơn'], ['same', 'Giữ nguyên'], ['video', 'Vừa với video'], ...[10, 15, 20, 30, 45, 60].map((x) => [String(x), `${x} giây`])].map(([v, l]) => `<option value="${v}" ${d.rw_len === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <button class="btn" id="rw-go">AI sửa</button><button class="btn" id="rw-undo" ${d.script_prev ? '' : 'hidden'}>Lấy lại lời cũ</button></div>
+    <div id="st-vjob" role="status" style="display:flex;flex-direction:column;gap:8px"></div><div id="st-voice"></div></section>
   <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h5"><h2 id="st-h5">5. Xuất video</h2>
     <div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 280px">Dòng chữ lớn 3 giây đầu<input type="text" id="st-heading" value="${esc(d.heading)}" maxlength="80" placeholder="Có thể để trống"></label>
       <label class="check"><input type="checkbox" id="st-caption" ${d.caption ? 'checked' : ''}>Hiện phụ đề từ lời thoại</label></div>
@@ -144,7 +148,7 @@ function aiKeyDialog() {
 async function aiFreeDialog() {
   const pid = st_.project.id;
   await flushStudio();
-  const { prompt } = await api(`/studio/projects/${pid}/script-prompt`, { method: 'POST', body: st_.data.ai });
+  const { prompt } = await api(`/studio/projects/${pid}/script-prompt`, { method: 'POST', body: { ...st_.data.ai, rate: stRate() } });
   const d = openDialog('Dùng chatbot miễn phí', `<form id="af" style="display:flex;flex-direction:column;gap:14px">
     <p style="margin:0;line-height:1.6"><b>1.</b> Chép yêu cầu rồi dán vào Claude, ChatGPT hoặc Gemini. Gửi kèm các ảnh ở mục 1 theo đúng thứ tự (tối đa 8 ảnh) để AI chấm ảnh.</p>
     <div class="row"><button type="button" class="btn primary" id="af-copy">Chép yêu cầu</button><a class="btn sm" href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a><a class="btn sm" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a><a class="btn sm" href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a></div>
@@ -204,13 +208,15 @@ function drawStVoice() {
       <label class="f">Tốc độ<select id="st-speed">${[0.8, 0.9, 1, 1.1, 1.2, 1.3].map((x) => `<option value="${x}" ${Number(d.speed) === x ? 'selected' : ''}>${String(x).replace('.', ',')}×</option>`).join('')}</select></label>
       <button class="btn primary" id="st-tts">Tạo giọng đọc</button><button class="btn" data-up="voice">Tải file giọng lên</button></div>
     ${v.hasKey && v.voices.length ? '' : '<div class="note">Muốn tạo giọng ngay trong app, bấm "Khóa và giọng Vclip" để dán khóa API và mã giọng. Chưa có thì vẫn tải được file giọng làm sẵn lên.</div>'}
-    ${list.map((f) => `<div class="row"><label class="check"><input type="radio" name="st-vsel" value="${f.id}" ${d.voice_id === f.id ? 'checked' : ''}>${esc(f.name.slice(0, 50))} · ${sec(f.duration)}</label><audio controls preload="none" src="${fileUrl(f.id)}" style="height:36px"></audio><button class="btn sm" data-delf="${f.id}">Xóa</button></div>`).join('')}
+    ${list.map((f) => `<div class="row"><label class="check"><input type="radio" name="st-vsel" value="${f.id}" ${d.voice_id === f.id ? 'checked' : ''}>${esc(f.name.slice(0, 50))} · ${sec(f.duration)}</label><audio controls preload="metadata" src="${fileUrl(f.id)}" style="height:36px"></audio><button class="btn sm" data-delf="${f.id}">Xóa</button></div>`).join('')}
     ${list.length ? `<label class="check"><input type="radio" name="st-vsel" value="" ${d.voice_id ? '' : 'checked'}>Không lồng tiếng</label>` : ''}</div>`;
   drawStCount();
 }
+// Số ký tự đọc được mỗi giây của giọng đang chọn; chưa tạo lần nào thì dùng mức trung bình
+const stRate = () => (st_.vclip.rates?.[st_.data.vclip_voice] || 21) * (Number(st_.data.speed) || 1);
 function drawStCount() {
   const n = st_.data.script.trim().length;
-  $('#st-count').textContent = n ? `${nf.format(n)} ký tự · tối đa ${nf.format(n)} credit Vclip · đọc khoảng ${Math.round(n / 15 / (Number(st_.data.speed) || 1))} giây` : 'Vclip tính 1 credit cho mỗi ký tự.';
+  $('#st-count').textContent = n ? `${nf.format(n)} ký tự · tối đa ${nf.format(n)} credit Vclip · đọc khoảng ${Math.round(n / stRate())} giây` : 'Vclip tính 1 credit cho mỗi ký tự.';
 }
 
 function drawStOut() {
@@ -328,8 +334,26 @@ async function startScript() {
   const d = st_.data;
   if (!st_.ai[d.ai.provider]) return aiKeyDialog();
   await flushStudio();
-  followJob((await api(`/studio/projects/${st_.project.id}/script`, { method: 'POST', body: d.ai })).job);
+  followJob((await api(`/studio/projects/${st_.project.id}/script`, { method: 'POST', body: { ...d.ai, rate: stRate() } })).job);
 }
+
+// AI sửa lời thoại ở mục 4
+async function startRewrite() {
+  const d = st_.data, n = d.script.trim().length, cut = d.items.reduce((s, x) => s + itemSeconds(x), 0);
+  if (!n) return toast('Chưa có lời thoại để sửa. Hãy để AI viết kịch bản ở mục 2 hoặc tự gõ vài câu.', true);
+  if (d.rw_len === 'video' && !cut) return toast('Mục 3 chưa có đoạn nào để tính độ dài video', true);
+  if (!st_.ai[d.ai.provider]) return aiKeyDialog();
+  const seconds = d.rw_len === 'video' ? cut : Number(d.rw_len);
+  const chars = { longer: n * 1.6, shorter: n * 0.65, same: n }[d.rw_len] || seconds * stRate() * 0.95; // chừa chút để không đọc lố
+  await flushStudio();
+  followJob((await api(`/studio/projects/${st_.project.id}/rewrite`, { method: 'POST', body: { provider: d.ai.provider, text: d.script, wish: d.rw_wish, notes: d.ai.notes, page: d.ai.page, chars } })).job);
+}
+function setScript(text) {
+  const d = st_.data;
+  d.script_prev = d.script; d.script = text; $('#st-script').value = text; $('#rw-undo').hidden = !d.script_prev;
+  saveStudio(); drawStCount(); drawStVideo();
+}
+const oldVoice = () => (st_.data.voice_id ? ' Giọng đọc đang chọn là của lời cũ, hãy tạo lại.' : '');
 
 // ---------- AI tự làm từ link: mở trang, đọc thông tin và ảnh, rồi giao cho AI ----------
 async function autoFromLink() {
@@ -471,13 +495,13 @@ async function exportStudio() {
 function followJob(job) {
   clearTimeout(st_.timer);
   if (!$('#st-job')) return;
-  const box = $(job?.type === 'script' ? '#st-aijob' : '#st-job');
-  $('#st-job').innerHTML = $('#st-aijob').innerHTML = '';
+  const box = $({ script: '#st-aijob', voice: '#st-vjob', rewrite: '#st-vjob' }[job?.type] || '#st-job');
+  $('#st-job').innerHTML = $('#st-aijob').innerHTML = $('#st-vjob').innerHTML = '';
   st_.busy = job?.state === 'running';
-  for (const id of ['#st-render', '#st-tts', '#ai-write']) { const b = $(id); if (b) b.disabled = st_.busy; }
+  for (const id of ['#st-render', '#st-tts', '#ai-write', '#rw-go']) { const b = $(id); if (b) b.disabled = st_.busy; }
   if (!st_.busy) { box.innerHTML = job?.state === 'failed' ? `<div class="note" style="color:var(--bad)">${esc(job.error)}</div>` : ''; return; }
   const pct = Math.round(job.progress * 100);
-  box.innerHTML = `<div class="row"><b>${{ voice: `Đang tạo giọng đọc… ${pct}%`, script: 'AI đang xem ảnh và viết kịch bản, thường mất khoảng một phút…' }[job.type] || `Đang xuất video… ${pct}%`}</b><button class="btn sm" id="st-cancel">Hủy</button></div>${job.type === 'script' ? '' : `<div class="hbar"><div style="width:${pct}%"></div></div>`}`;
+  box.innerHTML = `<div class="row"><b>${{ voice: `Đang tạo giọng đọc… ${pct}%`, script: 'AI đang xem ảnh và viết kịch bản, thường mất khoảng một phút…', rewrite: 'AI đang sửa lời thoại…' }[job.type] || `Đang xuất video… ${pct}%`}</b><button class="btn sm" id="st-cancel">Hủy</button></div>${['script', 'rewrite'].includes(job.type) ? '' : `<div class="hbar"><div style="width:${pct}%"></div></div>`}`;
   const pid = st_.project.id;
   st_.timer = setTimeout(async () => {
     try {
@@ -486,8 +510,9 @@ function followJob(job) {
       if (j?.state === 'done') {
         const r = await api('/studio/projects/' + pid);
         setFiles(r.files);
-        if (j.type === 'voice') { st_.data.voice_id = j.file_id; saveStudio(); drawStVoice(); toast('Đã có giọng đọc, bấm nghe thử'); }
+        if (j.type === 'voice') { st_.data.voice_id = j.file_id; st_.vclip = await api('/studio/vclip'); saveStudio(); drawStVoice(); toast('Đã có giọng đọc, bấm nghe thử'); }
         else if (j.type === 'script') { gotScript(r.project.script); toast('AI đã xem sản phẩm, chấm ảnh và viết kịch bản'); }
+        else if (j.type === 'rewrite') { setScript(j.text); toast('AI đã sửa lời thoại, bạn đọc lại nhé.' + oldVoice()); }
         else toast('Đã xuất video');
         st_.busy = false; drawStOut();
       }
@@ -524,12 +549,14 @@ function bindStudio() {
     if (t('#ai-use')) {
       const s = st_.project.script, text = s.scenes.map((x) => x.voice).filter(Boolean).join(' ');
       if (d.script.trim() && d.script.trim() !== text && !confirm('Thay lời thoại đang có ở mục 4?')) return;
-      d.script = text; $('#st-script').value = text;
+      if (d.script.trim() !== text) setScript(text);
       if (!d.heading && s.hooks[0]) { d.heading = s.hooks[0]; $('#st-heading').value = d.heading; }
       saveStudio(); drawStCount(); drawStVideo(); drawStPlan();
       if (d.voice_id) toast('Đã thay lời thoại. Giọng đọc đang chọn là của lời cũ, hãy tạo lại.'); else toast('Đã đưa lời thoại vào mục 4');
       return;
     }
+    if (t('#rw-go')) return startRewrite().catch((err) => toast(err.message, true));
+    if (t('#rw-undo')) { setScript(d.script_prev); return toast('Đã đổi lại lời thoại. Bấm lần nữa để quay về bản kia.' + oldVoice()); }
     if (t('#st-render')) return exportStudio();
     if (t('#st-cancel')) return api(`/studio/projects/${st_.project.id}/cancel`, { method: 'POST' }).catch((err) => toast(err.message, true));
     if ((b = t('[data-copy]'))) return copyText(b.dataset.copy);
@@ -563,6 +590,7 @@ function bindStudio() {
     if (!$('#st-images')) return;
     const el = e.target, v = el.value;
     if (el.id === 'st-script') { d.script = v; drawStCount(); return saveStudio(); }
+    if (el.id === 'rw-wish') { d.rw_wish = v; return saveStudio(); }
     if (el.id === 'ai-wish') { d.ai.wish = v; return saveStudio(); }
     if (el.id === 'ai-notes') { d.ai.notes = v; return saveStudio(); }
     if (el.id === 'st-heading') { d.heading = v; return saveStudio(); }
@@ -587,7 +615,8 @@ function bindStudio() {
     else if (el.id === 'st-cv') d.clip_volume = v === '' ? null : Number(v);
     else if (el.id === 'st-music') d.music_id = Number(v) || null;
     else if (el.id === 'st-mv') d.music_volume = Number(v);
-    else if (el.id === 'st-vv') d.vclip_voice = v;
+    else if (el.id === 'rw-len') d.rw_len = v;
+    else if (el.id === 'st-vv') { d.vclip_voice = v; drawStCount(); }
     else if (el.id === 'st-speed') { d.speed = Number(v); drawStCount(); }
     else if (el.name === 'st-vsel') d.voice_id = Number(v) || null;
     else return;

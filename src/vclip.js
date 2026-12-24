@@ -28,7 +28,13 @@ async function call(method, input, key = decrypt(get('vclip_key'))) {
   return j.result ?? j;
 }
 
-const settings = () => ({ hasKey: !!get('vclip_key'), voices: JSON.parse(get('vclip_voices') || '[]') });
+// Tốc độ thật của từng giọng (ký tự mỗi giây ở mức 1×), đo sau mỗi lần tạo để ước tính thời lượng cho đúng
+const rates = () => JSON.parse(get('vclip_rates') || '{}');
+function learnRate({ text, voiceId, speed, seconds }) {
+  const r = text.length / seconds / speed;
+  if (text.length >= 40 && r >= 5 && r <= 60) set('vclip_rates', JSON.stringify({ ...rates(), [voiceId]: Math.round(r * 10) / 10 }));
+}
+const settings = () => ({ hasKey: !!get('vclip_key'), voices: JSON.parse(get('vclip_voices') || '[]'), rates: rates() });
 
 async function saveSettings({ key, voices, removeKey }) {
   const list = (Array.isArray(voices) ? voices : []).slice(0, 50).map((v) => ({ id: String(v.id || '').trim().slice(0, 120), name: String(v.name || '').trim().slice(0, 60) })).filter((v) => v.id);
@@ -63,4 +69,4 @@ async function speak({ text, voiceId, speed }, job) {
   throw bad('Vclip xử lý quá lâu. Kiểm tra trong tài khoản Vclip trước khi tạo lại.');
 }
 
-module.exports = { settings, saveSettings, speak };
+module.exports = { settings, saveSettings, speak, learnRate };
