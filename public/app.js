@@ -74,7 +74,7 @@ async function loadAccounts() {
 function route() {
   const [tab, qs] = (location.hash.slice(1) || 'overview').split('?');
   $$('.side a.nav').forEach((a) => {
-    const on = a.dataset.tab === tab;
+    const on = a.dataset.tab === (tab === 'account' ? 'accounts' : tab);
     a.classList.toggle('on', on);
     on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   });
@@ -162,11 +162,12 @@ async function renderAccounts() {
       return;
     }
     $('#acc-table').innerHTML = `<div class="tablewrap"><table class="t"><thead><tr>
-      <th scope="col" style="width:26%">Tài khoản</th><th scope="col" style="width:15%">Nhóm</th><th scope="col" style="width:15%">Kết nối</th>
+      <th scope="col" style="width:22%">Tài khoản</th><th scope="col" class="num" style="width:9%">Điểm</th><th scope="col" style="width:12%">Nhóm</th><th scope="col" style="width:13%">Kết nối</th>
       <th scope="col" class="num" style="width:11%">Người theo dõi</th><th scope="col" class="num" style="width:10%">Bài 24h</th>
       <th scope="col" class="num" style="width:11%">View 7 ngày</th><th scope="col" style="width:18%"><span class="sr">Thao tác</span></th>
     </tr></thead><tbody>${rows.map((a) => `<tr>
-      <th scope="row"><div class="acc">${avatar(a)}<div>${esc(a.display_name || a.username)}<div class="small">@${esc(a.username || '')}</div></div></div></th>
+      <th scope="row"><div class="acc">${avatar(a)}<div><a href="#account" data-detail="${a.id}" style="color:inherit">${esc(a.display_name || a.username)}</a><div class="small">@${esc(a.username || '')}</div></div></div></th>
+      <td class="num"><span class="tag ${gradeTag(a.score)}" title="${esc(a.grade)}">${a.score ?? 'Chưa đủ'}</span></td>
       <td><label class="sr" for="g-${a.id}">Nhóm của ${esc(a.username)}</label><select id="g-${a.id}" data-acc="${a.id}" style="height:36px">
         <option value="">—</option>${state.groups.map((g) => `<option value="${g.id}" ${a.group_id == g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
       </select></td>
@@ -175,10 +176,11 @@ async function renderAccounts() {
       <td class="num">${a.posts_24h} / ${state.dailyLimit}</td>
       <td class="num">${short(a.views_7d)}</td>
       <td><div class="row" style="gap:6px;flex-wrap:nowrap">
+        <a class="btn sm primary" href="#account" data-detail="${a.id}">Chi tiết</a>
         ${a.status === 'needs_reconnect' ? '<a class="btn sm danger" href="/auth/tiktok">Kết nối lại</a>' : `<button class="btn sm" data-sync="${a.id}">Đồng bộ</button>`}
         ${window.affDesktop ? `<button class="btn sm" data-ttopen="${a.id}" data-user="${esc(a.username || '')}" title="Mở trình duyệt riêng của tài khoản này">Mở TikTok</button>` : ''}
         <button class="btn sm" data-del="${a.id}" aria-label="Gỡ ${esc(a.username)}">Gỡ</button>
-      </div></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Không có tài khoản phù hợp</td></tr>'}
+      </div></td></tr>`).join('') || '<tr><td colspan="8" class="empty">Không có tài khoản phù hợp</td></tr>'}
     </tbody></table></div>
     <p class="small" style="margin:8px 0 0">Hiển thị ${rows.length} / ${acc.length} tài khoản</p>`;
   };
@@ -200,6 +202,7 @@ async function renderAccounts() {
     toast('Đã đổi nhóm');
   };
   view.onclick = async (e) => {
+    const det = e.target.closest('[data-detail]'); if (det) { accView.id = det.dataset.detail; return; } // link #account tự chuyển trang
     const o = e.target.closest('[data-ttopen]');
     if (o) {
       window.affDesktop.openAccount('tt-' + o.dataset.ttopen, '@' + o.dataset.user, 'https://www.tiktok.com/tiktokstudio');

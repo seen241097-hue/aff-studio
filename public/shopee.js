@@ -96,7 +96,7 @@ function manualLink({ accountId, url, subIds, itemId, videoId, name, step }) {
 }
 
 // Nhập báo cáo CSV/Excel: chọn file → xem các cột app đoán → nhập
-function importReport(accountId, after, base = '/api/sp/accounts/') {
+function importReport(accountId, after, base = '/api/sp/accounts/', opt = {}) {
   const pick = document.createElement('input');
   pick.type = 'file'; pick.accept = '.csv,.xlsx';
   pick.onchange = async () => {
@@ -111,9 +111,9 @@ function importReport(accountId, after, base = '/api/sp/accounts/') {
     };
     try {
       const p = await send();
-      const d = openDialog('Nhập báo cáo đơn hàng', `
+      const d = openDialog(opt.title || 'Nhập báo cáo đơn hàng', `
         <p class="small" style="margin:0;line-height:1.5"><b>${esc(f.name)}</b> · ${nf.format(p.total)} dòng. App đã đoán các cột bên dưới. Kiểm tra cột và ví dụ rồi bấm Nhập.
-          Nhập lại file mới hơn thì đơn cũ được cập nhật, không bị tính hai lần.</p>
+          ${opt.note || 'Nhập lại file mới hơn thì đơn cũ được cập nhật, không bị tính hai lần.'}</p>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
         ${p.fields.map((x) => `<label class="f">${esc(x.label)}${x.required ? ' *' : ''}<select data-col="${x.key}"><option value="">— Không có —</option>
           ${p.headers.map((h, i) => `<option value="${i}" ${p.map[x.key] === i ? 'selected' : ''}>${esc(h || 'Cột ' + (i + 1))}</option>`).join('')}</select><span class="small" data-ex="${x.key}" style="font-weight:400;overflow-wrap:anywhere"></span></label>`).join('')}
@@ -126,7 +126,8 @@ function importReport(accountId, after, base = '/api/sp/accounts/') {
         const b = $('#im-go', d); b.disabled = true;
         try {
           const r = await send(map); d.close();
-          toast(`Đã nhập ${nf.format(r.orders)} đơn${r.skipped ? `, bỏ qua ${nf.format(r.skipped)} dòng thiếu mã đơn hoặc thời gian` : ''}`); after();
+          if (opt.done) toast(opt.done(r));
+          else toast(`Đã nhập ${nf.format(r.orders)} đơn${r.skipped ? `, bỏ qua ${nf.format(r.skipped)} dòng thiếu mã đơn hoặc thời gian` : ''}`); after();
         } catch (e) { alert(e.message); b.disabled = false; }
       };
     } catch (e) { toast(e.message, true); }

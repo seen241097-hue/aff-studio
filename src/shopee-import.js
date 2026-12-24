@@ -45,6 +45,21 @@ const TIKTOK_FIELDS = [
   ['commission_item', 'Hoa hồng của sản phẩm', false, ['est standard commission payment', 'est commission', 'estimated commission', 'est standard commission', 'hoa hong tieu chuan uoc tinh',
     'khoan thanh toan hoa hong tieu chuan uoc tinh', 'hoa hong uoc tinh', 'standard commission', 'hoa hong tieu chuan', 'commission', 'hoa hong']],
 ];
+// Danh sách sản phẩm của sàn. Trong file "Lấy link hàng loạt" của Shopee, cột "Doanh thu" thường là lượt bán (VD: 10k+)
+const marketFields = (platform) => [
+  ['name', 'Tên sản phẩm', true, ['ten san pham', 'san pham', 'product name', 'product title', 'item name', 'product', 'title', 'name']],
+  ['sales', 'Lượt bán', false, ['da ban', 'luot ban', 'so luong ban', 'so luong da ban', 'doanh so', 'sales volume', 'items sold', 'item sold', 'sold', 'units sold', 'sales', ...(platform === 'shopee' ? ['doanh thu'] : [])]],
+  ['item_id', 'Mã sản phẩm', false, ['ma san pham', 'id san pham', 'item id', 'product id', 'itemid']],
+  ['shop_name', 'Tên shop', false, ['ten cua hang', 'ten shop', 'cua hang', 'shop', 'shop name', 'seller']],
+  ['category', 'Ngành hàng', false, ['danh muc', 'nganh hang', 'danh muc san pham', 'category', 'product category']],
+  ['price', 'Giá', false, ['gia', 'gia san pham', 'gia ban', 'price', 'product price', 'avg unit price', 'average price', 'selling price']],
+  ['commission_rate', '% hoa hồng', false, ['ti le hoa hong', 'ty le hoa hong', 'hoa hong', 'commission rate', 'creator commission rate', 'commission ratio']],
+  ['commission', 'Hoa hồng mỗi sản phẩm (₫)', false, ['hoa hong', 'hoa hong uoc tinh', 'commission', 'commission amount']],
+  ['revenue', 'Doanh thu (₫)', false, ['gmv', 'revenue', 'total revenue', ...(platform === 'tiktok' ? ['doanh thu', 'tong doanh thu'] : [])]],
+  ['rating', 'Đánh giá (sao)', false, ['danh gia', 'diem danh gia', 'rating', 'product rating']],
+  ['link', 'Link sản phẩm', false, ['link san pham', 'duong dan san pham', 'product link', 'product url', 'tiktok url', 'url', 'link']],
+  ['offer_link', 'Link affiliate', false, ['link uu dai', 'link affiliate', 'offer link', 'affiliate link', 'link hoa hong']],
+];
 const TARGETS = { shopee: { table: 'sp_orders', fields: SHOPEE_FIELDS }, tiktok: { table: 'tt_orders', fields: TIKTOK_FIELDS } };
 
 function parseCsv(text) {
@@ -70,13 +85,13 @@ function parseCsv(text) {
 }
 
 function guess(headers, fields) {
-  // Bỏ ký hiệu tiền tệ để "Tổng hoa hồng sản phẩm(₫)" khớp "tong hoa hong san pham"
+  // Mỗi cột chỉ gán cho một mục; bỏ ký hiệu tiền tệ để "Tổng hoa hồng sản phẩm(₫)" khớp "tong hoa hong san pham"
   const names = headers.map((h) => fold(String(h).replace(/\((₫|đ|vnd)\)/gi, '')));
   const map = {};
   for (const [key, , , aliases] of fields) {
     for (const a of aliases) {
       const i = names.indexOf(a);
-      if (i >= 0) { map[key] = i; break; }
+      if (i >= 0 && !Object.values(map).includes(i)) { map[key] = i; break; }
     }
   }
   return map;
@@ -99,8 +114,7 @@ function readTable(buf, fields) {
   return { headers: rows[at].map((h) => h.trim()), rows: rows.slice(at + 1) };
 }
 
-function preview(target, buf) {
-  const { fields } = TARGETS[target];
+function preview(fields, buf) {
   const { headers, rows } = readTable(buf, fields);
   return {
     headers, total: rows.length, map: guess(headers, fields), sample: rows.slice(0, 3),
@@ -223,10 +237,59 @@ function importOrders(target, accountId, buf, map, tz) {
 
 // Dùng chung cho hai route nhập: chưa có map thì xem trước, có map thì nhập
 function handle(target, accountId, buf, mapJson, tz) {
-  if (!mapJson) return preview(target, buf);
+  if (!mapJson) return preview(TARGETS[target].fields, buf);
   let map;
   try { map = JSON.parse(mapJson); } catch { throw bad('Lựa chọn cột không hợp lệ'); }
   return { ok: true, ...importOrders(target, accountId, buf, map, tz) };
 }
 
-module.exports = { handle };
+// "10k+", "1,2 nghìn", "3tr", "₫12.000 - ₫15.000" (lấy số đầu)
+function toAmount(v) {
+  const s = String(v ?? '').trim().split(/\s*[-–~]\s*(?=[^\d]{0,3}\d)/).find((x) => /\d/.test(x)) || '';
+  const m = fold(s.replace(/[\d.,]+/, ' ')).match(/(?:^|\s)(k|nghin|ngan|m|tr|trieu|b|ty)(?:\s|$)/);
+  if (!m) return toNumber(s);
+  const n = Number(s.match(/\d+(?:[.,]\d+)?/)[0].replace(',', '.'));
+  return Math.round(n * { k: 1e3, nghin: 1e3, ngan: 1e3, m: 1e6, tr: 1e6, trieu: 1e6, b: 1e9, ty: 1e9 }[m[1]]);
+}
+
+const safeUrl = (v) => (/^https:\/\//i.test(v) ? v.slice(0, 1000) : null);
+
+function handleMarket(platform, buf, mapJson, save) {
+  const fields = marketFields(platform);
+  if (!mapJson) return preview(fields, buf);
+  let map;
+  try { map = JSON.parse(mapJson); } catch { throw bad('Lựa chọn cột không hợp lệ'); }
+  const { headers, rows } = readTable(buf, fields);
+  const has = (k) => Number.isInteger(map?.[k]) && map[k] >= 0 && map[k] < headers.length;
+  if (!has('name')) throw bad('Chưa chọn cột "Tên sản phẩm"');
+  if (!has('sales') && !has('commission') && !has('commission_rate')) throw bad('Cần ít nhất cột lượt bán hoặc hoa hồng để xếp hạng');
+  const get = (r, k) => (has(k) ? String(r[map[k]] ?? '').trim() : '');
+  if (rows.some((r) => ['price', 'commission', 'revenue'].some((k) => /\$|usd/i.test(get(r, k))))) {
+    throw bad('File đang dùng đô la. Hãy đổi đơn vị tiền sang VND trên trang xuất file rồi tải lại.');
+  }
+  // % có thể ghi "8%", "8" hoặc "0.08"
+  const rates = rows.map((r) => get(r, 'commission_rate'));
+  const fraction = !rates.some((x) => x.includes('%')) && rates.every((x) => !((toNumber(x) ?? 0) > 1));
+  const out = new Map();
+  let skipped = 0;
+  for (const r of rows) {
+    const name = get(r, 'name').slice(0, 300);
+    if (!name) { skipped++; continue; }
+    const link = safeUrl(get(r, 'link'));
+    const fromLink = platform === 'shopee' ? link?.match(/-i\.\d+\.(\d+)|\/product\/\d+\/(\d+)/) : link?.match(/\/(?:product|pdp)\/(?:[^/?]+\/)?(\d{8,})/);
+    let id = get(r, 'item_id').replace(/^[='"]+|["']+$/g, '');
+    if (/^\d+([.,]\d+)?e\+?\d+$/i.test(id)) id = ''; // Excel làm tròn mã dài
+    id = (id || fromLink?.[1] || fromLink?.[2] || 'n:' + fold(name + ' ' + get(r, 'shop_name'))).slice(0, 300);
+    const rate = toNumber(get(r, 'commission_rate').split(/\s*[-–~]\s*(?=\d)/)[0]);
+    const text = (k) => get(r, k).slice(0, 200) || null;
+    out.set(id, {
+      item_id: id, name, shop_name: text('shop_name'), category: text('category'), link, offer_link: safeUrl(get(r, 'offer_link')),
+      price: toAmount(get(r, 'price')), commission_rate: rate == null || rate < 0 ? null : fraction ? rate : rate / 100,
+      commission: toAmount(get(r, 'commission')), sales: toAmount(get(r, 'sales')), revenue: toAmount(get(r, 'revenue')), rating: toNumber(get(r, 'rating')),
+    });
+  }
+  if (!out.size) throw bad('Không đọc được sản phẩm nào trong file');
+  return { ok: true, rows: save(platform, [...out.values()]), skipped };
+}
+
+module.exports = { handle, handleMarket };

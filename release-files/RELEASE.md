@@ -8,6 +8,8 @@ Lần đầu mở, Windows có thể hiện "Windows protected your PC". Bấm *
 
 ## Có gì trong bản này
 
+- **Mới (1.4.0): sản phẩm hot và tiềm năng của sàn.** Nhập danh sách sản phẩm của Shopee hoặc TikTok Shop (CSV, Excel), app chấm điểm tiềm năng, xếp hạng bán chạy, tăng nhanh, hoa hồng cao. Có Open API Shopee thì tự cập nhật mỗi ngày.
+- **Mới (1.4.0): chi tiết và chấm điểm từng tài khoản TikTok**, kèm gợi ý cần cải thiện.
 - **Mới (1.3.0): trang Top sản phẩm.** Xếp hạng sản phẩm affiliate theo đơn, số lượng, doanh số, hoa hồng, hoa hồng mỗi đơn, % hoa hồng thực, % hủy và thay đổi hạng so với kỳ trước. Gộp đơn Shopee và đơn TikTok Shop (nhập từ file báo cáo CSV hoặc Excel).
 - **Sửa lỗi (1.2.1):** kết nối TikTok không hoàn tất trong app Windows. Trang TikTok giờ mở bằng trình duyệt mặc định, cấp quyền xong thì quay lại app.
 - **Mới (1.2.0): dùng Shopee Affiliate không cần Open API.** Thêm sản phẩm bằng link, dán link affiliate tạo trên web Shopee, nhập báo cáo đơn hàng từ file CSV. Khi được cấp API thì chuyển sang tự động, giữ nguyên dữ liệu.

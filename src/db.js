@@ -211,6 +211,23 @@ CREATE TABLE IF NOT EXISTS tt_orders (
 CREATE INDEX IF NOT EXISTS idx_tt_orders_time ON tt_orders(purchase_time);
 `);
 
+// Sản phẩm của sàn (hot, tiềm năng) và mốc lượt bán theo ngày
+db.exec(`
+CREATE TABLE IF NOT EXISTS market_products (
+  platform TEXT NOT NULL,        -- shopee | tiktok
+  item_id TEXT NOT NULL,
+  name TEXT, shop_name TEXT, category TEXT, image_url TEXT, link TEXT, offer_link TEXT,
+  price REAL, commission_rate REAL, commission REAL, sales REAL, revenue REAL, rating REAL,
+  starred INTEGER NOT NULL DEFAULT 0,
+  first_seen INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  PRIMARY KEY (platform, item_id)
+);
+CREATE TABLE IF NOT EXISTS market_snaps (
+  platform TEXT NOT NULL, item_id TEXT NOT NULL, day TEXT NOT NULL, sales REAL,
+  PRIMARY KEY (platform, item_id, day)
+);
+`);
+
 // Bổ sung cột cho cơ sở dữ liệu cũ
 const cols = db.prepare('PRAGMA table_info(oauth_states)').all().map((c) => c.name);
 if (!cols.includes('verifier')) db.exec('ALTER TABLE oauth_states ADD COLUMN verifier TEXT');

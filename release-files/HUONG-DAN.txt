@@ -39,7 +39,13 @@
   của tài khoản đó. Đăng nhập một lần, lần sau tự nhớ. Dùng để bạn tự tay
   gắn giỏ hàng, đăng Shopee Video, xem tài khoản.
 
-- Top sản phẩm (menu bên trái):
+- Top sản phẩm > Sản phẩm của sàn: tìm sản phẩm hot và tiềm năng.
+  + Shopee: web Shopee Affiliate > ưu đãi sản phẩm > chọn sản phẩm >
+    "Lấy link hàng loạt" > tải CSV, rồi bấm "Nhập danh sách sản phẩm".
+  + TikTok Shop: xuất danh sách từ công cụ số liệu như FastMoss, Kalodata.
+  + Nhập lại sau vài ngày để thấy sản phẩm nào đang tăng nhanh.
+- Tài khoản > "Chi tiết": xem điểm, số liệu và gợi ý cho từng tài khoản TikTok.
+- Top sản phẩm > Đơn của tôi:
   + Đơn Shopee tự có trong bảng. Đơn TikTok Shop: tải báo cáo đơn affiliate
     trong TikTok Shop (CSV hoặc Excel), bấm "Nhập báo cáo", chọn tài khoản.
     Nhập thẳng file gốc, không mở rồi lưu lại bằng Excel (dễ sai mã đơn).

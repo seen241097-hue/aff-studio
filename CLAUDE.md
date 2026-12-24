@@ -44,12 +44,15 @@ src/scheduler.js       Mỗi 30 giây: đăng bài đến hạn, kiểm tra tr�
 src/shopee.js          Client GraphQL có ký SHA256 (appId+ts+body+secret); có truy vấn dự phòng tối giản
 src/shopee-import.js   Đọc báo cáo đơn CSV/Excel của Shopee (thủ công) và TikTok Shop (đoán cột, người dùng xác nhận)
 src/xlsx.js            Đọc sheet đầu của file .xlsx, không cần thư viện
+src/market.js          Sản phẩm của sàn: bảng market_products + market_snaps (mốc lượt bán theo ngày), điểm tiềm năng, tự lấy từ API Shopee mỗi ngày
+src/market-routes.js   /api/market/:platform (shopee | tiktok): danh sách, nhập file, đồng bộ, đánh dấu
+src/account-score.js   Chi tiết và chấm điểm tài khoản TikTok (thang điểm riêng của app)
 src/top-routes.js      /api/top: xếp hạng sản phẩm từ sp_orders + tt_orders, nhập báo cáo TikTok Shop
 src/shopee-routes.js   /api/sp/* (accounts, search, products, links, videos, results)
 src/db.js              Lược đồ SQLite, giao dịch db.transaction(fn)(), migration nhỏ (ALTER)
 src/crypto.js          AES-256-GCM cho token/secret, ký cookie phiên
 src/mock-server.js     TikTok + Shopee giả lập; Shopee demo nhận Secret = "demo" và kiểm tra chữ ký
-public/                Giao diện JS thuần, không build: index.html, app.js (TikTok, Tổng quan, Cài đặt), shopee.js, top.js (Top sản phẩm), style.css
+public/                Giao diện JS thuần, không build: index.html, app.js (TikTok, Tổng quan, Cài đặt), shopee.js, top.js (Top sản phẩm: của sàn + đơn của tôi), account.js (chi tiết tài khoản), style.css
 docs/                  GitHub Pages: trang chủ, terms, privacy, file xác minh URL của TikTok (không xóa)
 release-files/         HUONG-DAN.txt và RELEASE.md đính kèm khi phát hành
 build-res/icon.ico     Icon cho bản Windows
@@ -81,6 +84,7 @@ build-res/icon.ico     Icon cho bản Windows
 - Shopee chế độ thủ công (tài khoản có `app_id` rỗng) dành cho lúc chưa được cấp Open API. Tên cột CSV mới chỉ đoán, chưa đối chiếu với file báo cáo thật. Đơn nhập từ CSV có `conversion_key` bắt đầu bằng `csv:` và bị thay bằng đơn API khi tài khoản có API.
 - Đơn affiliate TikTok Shop nằm ở bảng `tt_orders`, chỉ có khi người dùng nhập file (Login Kit không cho lấy đơn). Tên cột báo cáo TikTok Shop cũng mới chỉ đoán, chưa đối chiếu với file thật.
 - Người dùng đã kết nối được tài khoản TikTok đầu tiên qua Sandbox (24/12/2026).
+- Dữ liệu sàn: không cào web. Shopee lấy từ CSV "Lấy link hàng loạt" hoặc Open API; TikTok Shop lấy từ file xuất của công cụ bên thứ ba. Tên cột các file này chưa đối chiếu với file thật.
 - Việc nên làm tiếp:
   - Hỗ trợ người dùng hoàn tất Sandbox và video demo.
   - Kiểm tra trường báo cáo Shopee với tài khoản thật.

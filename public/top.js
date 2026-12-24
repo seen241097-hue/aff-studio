@@ -1,7 +1,7 @@
 // AFF Studio – Top sản phẩm affiliate (dùng chung hàm của app.js và shopee.js)
 'use strict';
 
-const top_ = { tab: 'mine', days: 30, source: '', sort: 'commission', q: '', limit: 50, data: null, market: { items: [], page: 1, more: false, acc: '', sort: 'sales', from: '' } };
+const top_ = { tab: 'market', days: 30, source: '', sort: 'commission', q: '', limit: 50, data: null };
 
 // key, nhãn, cách hiển thị, giải thích
 const TOP_COLS = [
@@ -27,8 +27,8 @@ async function renderTop() {
     return `<div class="d ${r >= 0 ? 'up' : 'down'}">${r >= 0 ? '+' : ''}${r}% so với kỳ trước</div>`;
   };
   view.innerHTML = `
-  <div class="head"><div><h1>Top sản phẩm affiliate</h1><p class="sub">${top_.tab === 'mine' ? 'Xếp hạng theo đơn thật của bạn trên Shopee và TikTok Shop.' : 'Sản phẩm đang bán chạy trên Shopee để chọn làm video.'}</p></div>
-    <div class="row"><button class="pill ${top_.tab === 'mine' ? 'on' : ''}" data-ttab="mine">Đơn của tôi</button><button class="pill ${top_.tab === 'market' ? 'on' : ''}" data-ttab="market">Thị trường Shopee</button></div></div>
+  <div class="head"><div><h1>Top sản phẩm affiliate</h1><p class="sub">${top_.tab === 'mine' ? 'Xếp hạng theo đơn thật của bạn trên Shopee và TikTok Shop.' : 'Sản phẩm hot và tiềm năng của sàn để chọn làm affiliate.'}</p></div>
+    <div class="row"><button class="pill ${top_.tab === 'market' ? 'on' : ''}" data-ttab="market">Sản phẩm của sàn</button><button class="pill ${top_.tab === 'mine' ? 'on' : ''}" data-ttab="mine">Đơn của tôi</button></div></div>
   ${top_.tab === 'market' ? '<div id="top-body"></div>' : `
   <div class="row" style="gap:10px">
     <label class="sr" for="top-src">Nguồn đơn</label><select id="top-src">${opt('', 'Tất cả nguồn')}
@@ -146,58 +146,129 @@ function topCsv() {
   a.download = `top-san-pham-${top_.days}ngay.csv`; a.click();
 }
 
-// ---------- Thị trường Shopee ----------
+// ---------- Sản phẩm hot của sàn ----------
 
-const MARKET_SORT = { sales: 'Đã bán nhiều nhất', commission: 'Hoa hồng / sản phẩm cao nhất', commission_rate: '% hoa hồng cao nhất', rating: 'Đánh giá cao nhất' };
+const MK_VIEWS = {
+  potential: ['Tiềm năng', 'Điểm cao nhưng chưa nằm trong 10% bán chạy nhất, thường ít người làm hơn'],
+  hot: ['Đang hot', 'Lượt bán cao nhất'],
+  rising: ['Tăng nhanh', 'Lượt bán tăng nhiều nhất mỗi ngày giữa các lần cập nhật'],
+  money: ['Hoa hồng cao', 'Hoa hồng mỗi sản phẩm cao nhất'],
+  starred: ['Đã đánh dấu', 'Sản phẩm bạn đã đánh dấu'],
+};
+const mk = { platform: 'shopee', view: 'potential', q: '', cat: '', minRate: '', priceMax: '', limit: 50, data: null };
 
 async function renderMarket() {
-  const m = top_.market, apis = sp.accounts.filter((a) => !a.manual);
-  if (!apis.some((a) => String(a.id) === m.acc)) m.acc = apis.length ? String(apis[0].id) : '';
-  const from = m.acc || 'saved';
-  if (m.from !== from) { m.items = []; m.page = 1; }
-  try {
-    if (!m.items.length) {
-      $('#top-body').innerHTML = '<div class="panel empty">Đang tải…</div>';
-      await loadMarket();
-    }
-    m.from = from;
-    if (top_.tab === 'market') drawMarket(apis);
-  } catch (e) { if ($('#top-body')) $('#top-body').innerHTML = `<div class="panel empty">Lỗi: ${esc(e.message)}</div>`; }
+  mk.data = await api('/market/' + mk.platform);
+  if (top_.tab !== 'market' || !$('#top-body')) return;
+  const d = mk.data, cats = [...new Set(d.items.map((p) => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+  if (!cats.includes(mk.cat)) mk.cat = '';
+  $('#top-body').innerHTML = `<div style="display:flex;flex-direction:column;gap:16px">
+  <div class="row" style="justify-content:space-between"><div class="row">
+      ${[['shopee', 'Shopee'], ['tiktok', 'TikTok Shop']].map(([k, l]) => `<button class="pill ${mk.platform === k ? 'on' : ''}" data-mkp="${k}">${l}</button>`).join('')}
+      <span class="small">${d.updated ? `${nf.format(d.items.length)} sản phẩm · cập nhật ${fmtTime(d.updated)}` : 'Chưa có dữ liệu'}</span></div>
+    <div class="row">${d.api ? '<button class="btn primary" id="mk-sync">Cập nhật từ Shopee</button>' : ''}<button class="btn ${d.api ? '' : 'primary'}" id="mk-import">Nhập danh sách sản phẩm</button>
+      <button class="btn" id="mk-help">Lấy dữ liệu ở đâu?</button>${d.items.length ? '<button class="btn" id="mk-clear">Xóa dữ liệu</button>' : ''}</div></div>
+  ${d.items.length ? `
+  <div class="row">${Object.entries(MK_VIEWS).map(([k, [l, t]]) => `<button class="pill ${mk.view === k ? 'on' : ''}" data-mkv="${k}" title="${t}">${l}</button>`).join('')}</div>
+  <div class="row">
+    <label class="sr" for="mk-q">Tìm</label><input type="search" id="mk-q" value="${esc(mk.q)}" placeholder="Tìm sản phẩm, shop…" style="flex:1 1 200px">
+    ${cats.length ? `<label class="sr" for="mk-cat">Ngành hàng</label><select id="mk-cat" style="max-width:260px"><option value="">Mọi ngành hàng</option>${cats.map((c) => `<option ${mk.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
+    <label class="small row" style="gap:6px">% HH từ<input type="text" inputmode="decimal" id="mk-rate" value="${esc(mk.minRate)}" style="width:64px"></label>
+    <label class="small row" style="gap:6px">Giá đến<input type="text" inputmode="numeric" id="mk-price" value="${esc(mk.priceMax)}" placeholder="₫" style="width:110px"></label></div>
+  <div id="mk-list"></div>` : `<section class="panel" style="display:flex;flex-direction:column;gap:12px">${marketHelp()}</section>`}</div>`;
+  if (d.items.length) {
+    drawMarket();
+    for (const [id, k] of [['#mk-q', 'q'], ['#mk-cat', 'cat'], ['#mk-rate', 'minRate'], ['#mk-price', 'priceMax']]) $(id)?.addEventListener('input', (e) => { mk[k] = e.target.value; mk.limit = 50; drawMarket(); });
+  }
+  view.onclick = marketClick;
 }
 
-async function loadMarket() {
-  const m = top_.market;
-  if (!m.acc) { m.items = (await api('/sp/products')).products; m.more = false; return; }
-  const r = await api(`/sp/search?account_id=${m.acc}&listType=2&sortType=2&page=${m.page}&limit=50`);
-  const have = new Set(m.items.map((x) => x.item_id));
-  m.items = m.items.concat(r.items.filter((x) => !have.has(x.item_id))); m.more = r.hasNextPage;
+function marketHelp() {
+  return mk.platform === 'shopee' ? `<h2>Lấy sản phẩm của Shopee</h2>
+    <ol style="margin:0;padding-left:20px;line-height:1.8"><li>Mở web Shopee Affiliate, vào mục ưu đãi sản phẩm (Product Offer).</li>
+      <li>Chọn ngành hàng hoặc sắp xếp theo bán chạy, rồi tích chọn các sản phẩm.</li><li>Bấm <b>Lấy link hàng loạt</b> và tải file CSV.</li><li>Quay lại đây, bấm <b>Nhập danh sách sản phẩm</b>.</li></ol>
+    <p class="small" style="margin:0;line-height:1.5">Làm lại mỗi vài ngày để app thấy sản phẩm nào đang tăng nhanh. Khi có Open API của Shopee, app tự lấy danh sách bán chạy mỗi ngày.</p>
+    <div class="row"><button type="button" class="btn" data-mkopen="https://affiliate.shopee.vn/offer/product_offer">Mở Shopee Affiliate</button></div>`
+    : `<h2>Lấy sản phẩm của TikTok Shop</h2>
+    <p style="margin:0;line-height:1.7">Kết nối TikTok hiện tại không cho app đọc sản phẩm của sàn. Bạn xuất danh sách sản phẩm bán chạy (Excel hoặc CSV) từ một công cụ số liệu TikTok Shop như FastMoss hoặc Kalodata, rồi bấm <b>Nhập danh sách sản phẩm</b>.</p>
+    <p class="small" style="margin:0;line-height:1.5">Các công cụ này là dịch vụ bên thứ ba, xuất file thường cần gói trả phí, và số bán là ước tính. Nhớ chọn thị trường Việt Nam và tiền VND.</p>
+    <div class="row"><button type="button" class="btn" data-mkopen="https://www.fastmoss.com/">Mở FastMoss</button><button type="button" class="btn" data-mkopen="https://www.kalodata.com/">Mở Kalodata</button></div>`;
 }
 
-function drawMarket(apis) {
-  const m = top_.market;
-  const list = [...m.items].sort((a, b) => (Number(b[m.sort]) || 0) - (Number(a[m.sort]) || 0));
-  $('#top-body').innerHTML = `
-  ${apis.length ? '' : '<div class="note" role="note" style="margin-bottom:12px">Bảng bán chạy toàn sàn cần Open API của Shopee. Khi chưa có API, bảng này xếp hạng các sản phẩm bạn đã lưu ở <a href="#sp-research">Nghiên cứu sản phẩm</a>.</div>'}
-  <div class="row" style="margin-bottom:12px"><label class="small" for="mk-sort">Xếp hạng theo</label><select id="mk-sort">${Object.entries(MARKET_SORT).map(([k, l]) => `<option value="${k}" ${m.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    ${apis.length ? `<span class="small">${nf.format(list.length)} sản phẩm đã tải từ danh sách bán chạy của Shopee</span>` : ''}</div>
-  ${list.length ? `<div class="tablewrap"><table class="t" style="min-width:820px"><thead><tr><th scope="col" style="width:64px">Hạng</th><th scope="col">Sản phẩm</th><th scope="col" class="num">Đã bán</th><th scope="col" class="num">% HH</th>
-    <th scope="col" class="num">HH / sp</th><th scope="col" class="num">Giá</th><th scope="col" class="num">Đánh giá</th>${apis.length ? '<th scope="col"><span class="sr">Lưu</span></th>' : ''}</tr></thead><tbody>
-    ${list.map((p, i) => `<tr><td><b style="font-size:${i < 3 ? 20 : 15}px;color:${i < 3 ? 'var(--accent)' : 'inherit'}">${i + 1}</b></td>
-      <th scope="row" style="font-weight:600"><div class="acc">${thumb(p.image_url, 40)}<div style="min-width:0"><a href="${esc(p.product_link || '#')}" target="_blank" rel="noopener" style="color:inherit">${esc(p.name)}</a><div class="small">${esc(p.shop_name || '')}</div></div></div></th>
-      <td class="num">${p.sales == null ? '–' : short(p.sales)}</td><td class="num">${ratePct(p.commission_rate)}</td><td class="num">${p.commission == null ? '–' : vnd(p.commission)}</td><td class="num">${p.price_min == null ? '–' : money(p.price_min)}</td>
-      <td class="num">${p.rating ? '★ ' + Number(p.rating).toFixed(1) : '–'}</td>${apis.length ? `<td>${p.saved ? '<span class="tag ok">Đã lưu</span>' : `<button class="btn sm" data-mksave="${esc(p.item_id)}">Lưu</button>`}</td>` : ''}</tr>`).join('')}
-  </tbody></table></div>${m.more ? '<div class="row" style="justify-content:center;margin-top:12px"><button class="btn" id="mk-more">Tải thêm</button></div>' : ''}` : '<div class="panel empty">Chưa có sản phẩm nào.</div>'}`;
-  $('#mk-sort').onchange = (e) => { m.sort = e.target.value; drawMarket(apis); };
-  view.onclick = async (e) => {
-    const s = e.target.closest('[data-mksave]'), more = e.target.closest('#mk-more');
-    if (!s && !more) return;
-    (s || more).disabled = true;
+function marketOpen(url) {
+  const a = url.includes('shopee.vn') && sp.accounts.find((x) => x.region === 'vn');
+  if (a && window.affDesktop) window.affDesktop.openAccount('sp-' + a.id, a.name, url);
+  else window.open(url, '_blank', 'noopener');
+}
+
+async function marketClick(e) {
+  const t = (s) => e.target.closest(s);
+  let b;
+  if ((b = t('[data-mkp]'))) { mk.platform = b.dataset.mkp; mk.limit = 50; return renderMarket().catch((err) => toast(err.message, true)); }
+  if ((b = t('[data-mkv]'))) { mk.view = b.dataset.mkv; mk.limit = 50; $$('[data-mkv]').forEach((x) => x.classList.toggle('on', x === b)); return drawMarket(); }
+  if ((b = t('[data-mkopen]'))) return marketOpen(b.dataset.mkopen);
+  if (t('#mk-more')) { mk.limit += 100; return drawMarket(); }
+  if (t('#mk-help')) { const d = openDialog('Lấy dữ liệu ở đâu?', marketHelp()); d.addEventListener('click', (ev) => { const o = ev.target.closest('[data-mkopen]'); if (o) marketOpen(o.dataset.mkopen); }); return; }
+  if (t('#mk-import')) return importReport(mk.platform, renderMarket, '/api/market/', { title: 'Nhập danh sách sản phẩm của sàn',
+    note: 'Kiểm tra kỹ cột lượt bán và hoa hồng vì điểm được tính từ đó.', done: (r) => `Đã nhập ${nf.format(r.rows)} sản phẩm` });
+  if ((b = t('#mk-clear'))) {
+    if (!confirm(`Xóa toàn bộ danh sách sản phẩm ${mk.platform === 'shopee' ? 'Shopee' : 'TikTok Shop'} của sàn và lịch sử lượt bán? Đơn hàng và sản phẩm ở Nghiên cứu sản phẩm không bị ảnh hưởng.`)) return;
+    try { await api('/market/' + mk.platform, { method: 'DELETE' }); renderMarket(); } catch (err) { toast(err.message, true); }
+    return;
+  }
+  if ((b = t('#mk-sync'))) {
+    b.disabled = true; b.textContent = 'Đang cập nhật…';
+    try { const r = await api('/market/shopee/sync', { method: 'POST' }); toast(`Đã cập nhật ${nf.format(r.rows)} sản phẩm`); } catch (err) { toast(err.message, true); }
+    return renderMarket();
+  }
+  const find = (id) => mk.data.items.find((x) => x.item_id === id);
+  if ((b = t('[data-mkstar]'))) {
+    const p = find(b.dataset.mkstar);
+    try { await api(`/market/${mk.platform}/${encodeURIComponent(p.item_id)}`, { method: 'PATCH', body: { starred: !p.starred } }); p.starred = !p.starred; drawMarket(); } catch (err) { toast(err.message, true); }
+  }
+  if ((b = t('[data-mkplan]'))) {
+    const p = find(b.dataset.mkplan);
     try {
-      if (s) { const p = m.items.find((x) => x.item_id === s.dataset.mksave); await api('/sp/products', { method: 'POST', body: p }); p.saved = true; toast('Đã lưu sản phẩm'); }
-      else { m.page++; try { await loadMarket(); } catch (err) { m.page--; throw err; } }
-      drawMarket(apis);
-    } catch (err) { toast(err.message, true); (s || more).disabled = false; }
-  };
+      await api('/sp/products', { method: 'POST', body: { item_id: p.item_id, name: p.name, shop_name: p.shop_name, image_url: p.image_url, product_link: p.link, offer_link: p.offer_link,
+        price_min: p.price, price_max: p.price, commission_rate: p.commission_rate, commission: p.commission, sales: p.sales, rating: p.rating } });
+      toast('Đã thêm vào Nghiên cứu sản phẩm, có thể gắn vào kế hoạch video');
+    } catch (err) { toast(err.message, true); }
+  }
+  if ((b = t('[data-mkwhy]'))) {
+    const p = find(b.dataset.mkwhy);
+    openDialog('Vì sao được ' + p.score + ' điểm?', `<b>${esc(p.name)}</b>
+      ${p.parts.map((x) => `<div><div class="row" style="justify-content:space-between"><span>${esc(x.label)}</span><b>${x.points == null ? 'chưa có số liệu' : `${x.points}/${x.weight}`}</b></div><div class="hbar"><div style="width:${x.points == null ? 0 : (x.points / x.weight) * 100}%"></div></div></div>`).join('')}
+      <p class="small" style="margin:0;line-height:1.5">Mỗi phần so sản phẩm này với các sản phẩm khác trong danh sách bạn đã nhập. Phần chưa có số liệu không bị trừ điểm.${p.rating && p.rating < 4 ? ' Đánh giá dưới 4 sao nên bị giảm 20% điểm.' : ''} Đây là gợi ý, không bảo đảm ra đơn.</p>`, 460);
+  }
+}
+
+function drawMarket() {
+  const out = $('#mk-list'); if (!out) return;
+  const num = (v) => { const s = String(v).trim(); return s === '' ? null : Number(s.replace(/[^\d.,]/g, '').replace(',', '.')); };
+  const minRate = num(mk.minRate), priceMax = mk.priceMax.trim() ? Number(mk.priceMax.replace(/\D/g, '')) : null;
+  const q = mk.q.trim().toLowerCase();
+  const key = { potential: 'score', hot: 'sales', rising: 'growth', money: 'commission', starred: 'score' }[mk.view];
+  const list = mk.data.items.filter((p) => (!q || `${p.name} ${p.shop_name || ''}`.toLowerCase().includes(q)) && (!mk.cat || p.category === mk.cat)
+    && (minRate == null || (p.commission_rate || 0) * 100 >= minRate - 1e-9) && (!priceMax || (p.price != null && p.price <= priceMax))
+    && (mk.view === 'starred' ? p.starred : mk.view === 'rising' ? p.growth > 0 : p[key] != null) && (mk.view !== 'potential' || !p.hot))
+    .sort((a, b) => (b[key] ?? -1) - (a[key] ?? -1) || (b.sales || 0) - (a.sales || 0));
+  const none = { rising: 'Chưa thấy sản phẩm nào tăng. Cần dữ liệu của ít nhất 2 ngày khác nhau, hãy cập nhật danh sách lại sau vài ngày.', starred: 'Chưa đánh dấu sản phẩm nào. Bấm ☆ cạnh sản phẩm để đánh dấu.',
+    potential: 'Chưa có sản phẩm phù hợp. Cần từ 5 sản phẩm có lượt bán và hoa hồng để chấm điểm.' }[mk.view];
+  const dash = (v, f) => (v == null ? '–' : f(v));
+  out.innerHTML = `<p class="small" style="margin:0 0 8px">${esc(MK_VIEWS[mk.view][1])} · ${nf.format(list.length)} sản phẩm</p>
+  ${list.length ? `<div class="tablewrap"><table class="t" style="min-width:1060px"><thead><tr><th scope="col" style="width:56px">Hạng</th><th scope="col">Sản phẩm</th><th scope="col" class="num">Điểm</th><th scope="col" class="num">Đã bán</th>
+    <th scope="col" class="num">Tăng / ngày</th><th scope="col" class="num">Giá</th><th scope="col" class="num">% HH</th><th scope="col" class="num">HH / sp</th><th scope="col" class="num">Đánh giá</th><th scope="col"><span class="sr">Thao tác</span></th></tr></thead><tbody>
+    ${list.slice(0, mk.limit).map((p, i) => `<tr><td><b style="font-size:${i < 3 ? 20 : 15}px;color:${i < 3 ? 'var(--accent)' : 'inherit'}">${i + 1}</b></td>
+      <th scope="row" style="font-weight:600;min-width:250px"><div class="acc">${p.image_url ? thumb(p.image_url, 40) : ''}<div style="min-width:0">${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit">${esc(p.name)}</a>` : esc(p.name)}
+        <div class="small">${[p.shop_name, p.category].filter(Boolean).map(esc).join(' · ')}${p.hot ? ' <span class="tag warn" style="padding:1px 8px;font-size:11px">Hot</span>' : ''}</div></div></div></th>
+      <td class="num">${p.score == null ? '–' : `<button type="button" class="tag ${p.score >= 70 ? 'ok' : p.score >= 40 ? 'warn' : 'gray'}" data-mkwhy="${esc(p.item_id)}" title="Xem cách tính" style="border:0;cursor:pointer;font:inherit;font-weight:700">${p.score}</button>`}</td>
+      <td class="num">${dash(p.sales, short)}${p.revenue ? `<div class="small">${money(p.revenue)} ₫</div>` : ''}</td>
+      <td class="num">${p.growth == null ? '–' : `<span style="color:${p.growth > 0 ? 'var(--accent)' : 'inherit'}" title="${nf.format(p.growth_total)} trong ${p.growth_days} ngày">${p.growth > 0 ? '+' : ''}${short(Math.round(p.growth))}</span>`}</td>
+      <td class="num">${dash(p.price, money)}</td><td class="num">${ratePct(p.commission_rate)}</td><td class="num">${dash(p.commission, vnd)}</td><td class="num" style="white-space:nowrap">${p.rating ? '★ ' + Number(p.rating).toFixed(1) : '–'}</td>
+      <td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-mkstar="${esc(p.item_id)}" aria-pressed="${p.starred}" aria-label="Đánh dấu ${esc(p.name)}">${p.starred ? '★' : '☆'}</button>
+        ${mk.platform === 'shopee' && /^\d+$/.test(p.item_id) && p.link ? `<button class="btn sm primary" data-mkplan="${esc(p.item_id)}">Làm video</button>` : ''}</div></td></tr>`).join('')}
+  </tbody></table></div>${list.length > mk.limit ? '<div class="row" style="justify-content:center;margin-top:12px"><button class="btn" id="mk-more">Xem thêm</button></div>' : ''}`
+    : `<div class="panel empty">${none || 'Không có sản phẩm phù hợp với bộ lọc.'}</div>`}`;
 }
 
 window.EXTRA_ROUTES.top = renderTop;

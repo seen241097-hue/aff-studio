@@ -3,6 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
+const accountScore = require('./account-score');
 const cfg = require('./config');
 const db = require('./db');
 const tt = require('./tiktok');
@@ -136,7 +137,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-app.get(['/app.js', '/shopee.js', '/top.js', '/index.html'], (req, res) => assets.send(res, req.path.slice(1)));
+app.get(['/app.js', '/shopee.js', '/top.js', '/account.js', '/index.html'], (req, res) => assets.send(res, req.path.slice(1)));
 
 // ---------- Kết nối tài khoản TikTok (OAuth) ----------
 
@@ -154,6 +155,7 @@ app.get('/auth/tiktok', (req, res) => {
 // ---------- API: Shopee Affiliate ----------
 app.use('/api/sp', require('./shopee-routes'));
 app.use('/api/top', require('./top-routes'));
+app.use('/api/market', require('./market-routes'));
 
 app.get('/api/config', (req, res) => res.json({ tiktokEnabled: cfg.tiktokEnabled, demo: cfg.demo, redirectUri: cfg.redirectUri,
   desktop: cfg.isExe, version: require('../package.json').version }));
@@ -211,14 +213,20 @@ function publicAccount(a) {
     group_id: a.group_id, group_name: a.group_name, status: a.status, last_error: a.last_error,
     follower_count: a.follower_count, likes_count: a.likes_count, video_count: a.video_count,
     access_expires_at: a.access_expires_at, refresh_expires_at: a.refresh_expires_at,
-    last_synced_at: a.last_synced_at, posts_24h: posted, views_7d: views7, scopes: a.scopes,
+    last_synced_at: a.last_synced_at, created_at: a.created_at, posts_24h: posted, views_7d: views7, scopes: a.scopes,
   };
 }
 
 app.get('/api/accounts', wrap((req, res) => {
   const rows = db.prepare(`SELECT a.*, g.name group_name FROM accounts a LEFT JOIN groups g ON g.id=a.group_id
     ORDER BY a.created_at`).all();
-  res.json({ accounts: rows.map(publicAccount), daily_limit: cfg.dailyPostLimit });
+  res.json({ accounts: rows.map((a) => { const s = accountScore.score(a); return { ...publicAccount(a), score: s.total, grade: s.grade }; }), daily_limit: cfg.dailyPostLimit });
+}));
+
+app.get('/api/accounts/:id/detail', wrap((req, res) => {
+  const a = db.prepare('SELECT a.*, g.name group_name FROM accounts a LEFT JOIN groups g ON g.id=a.group_id WHERE a.id=?').get(Number(req.params.id));
+  if (!a) return res.status(404).json({ error: 'Không tìm thấy tài khoản' });
+  res.json({ account: publicAccount(a), ...accountScore.detail(a) });
 }));
 
 app.patch('/api/accounts/:id', wrap((req, res) => {
@@ -423,6 +431,7 @@ function start() {
       console.log(`Redirect URI cần khai báo trên TikTok: ${cfg.redirectUri}`);
       scheduler.start();
       require('./shopee').start();
+      require('./market').start();
       resolve(srv);
     });
     srv.once('error', reject);
