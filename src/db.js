@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS posts (
   media_id INTEGER NOT NULL REFERENCES media(id),
   mode TEXT NOT NULL,           -- direct | draft
   title TEXT,
+  product_link TEXT,            -- sản phẩm cần gắn giỏ (TikTok không nhận qua API, chỉ để nhắc)
+  product_name TEXT,
   privacy_level TEXT,
   disable_comment INTEGER DEFAULT 0,
   disable_duet INTEGER DEFAULT 0,
@@ -252,5 +254,7 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 // Bổ sung cột cho cơ sở dữ liệu cũ
 const cols = db.prepare('PRAGMA table_info(oauth_states)').all().map((c) => c.name);
 if (!cols.includes('verifier')) db.exec('ALTER TABLE oauth_states ADD COLUMN verifier TEXT');
+const postCols = db.prepare('PRAGMA table_info(posts)').all().map((c) => c.name);
+for (const c of ['product_link', 'product_name']) if (!postCols.includes(c)) db.exec(`ALTER TABLE posts ADD COLUMN ${c} TEXT`);
 
 module.exports = db;

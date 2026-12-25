@@ -63,6 +63,16 @@ function openDialog(title, html, width = 560) {
   return d;
 }
 
+// Hỏi một dòng chữ (cửa sổ Electron không có prompt). Trả về chữ đã nhập, hoặc null nếu đóng.
+function askText(title, value = '', type = 'text') {
+  return new Promise((resolve) => {
+    let out = null;
+    const d = openDialog(title, `<form style="display:flex;gap:8px"><input type="${type}" value="${esc(value)}" aria-label="${esc(title)}" style="flex:1;min-width:0" autofocus><button class="btn primary">Lưu</button></form>`, 460);
+    $('form', d).addEventListener('submit', (e) => { e.preventDefault(); out = $('input', d).value; d.close(); });
+    d.addEventListener('close', () => resolve(out));
+  });
+}
+
 const copyRow = (label, value) => `<div class="row" style="flex-wrap:nowrap;gap:8px"><span class="small" style="width:72px;flex:none">${esc(label)}</span>
   <code style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--track);border-radius:8px;padding:8px 10px" title="${esc(value)}">${esc(value)}</code>
   <button type="button" class="btn sm" data-copy="${esc(value)}">Sao chép</button></div>`;
@@ -417,7 +427,7 @@ async function researchClick(e) {
     }
     if (b.dataset.unsave) { await api(`/sp/products/${b.dataset.unsave}`, { method: 'DELETE' }); renderSpResearch(); }
     if (b.dataset.note) {
-      const p = find(b.dataset.note); const note = prompt('Ghi chú cho sản phẩm', p?.note || '');
+      const p = find(b.dataset.note); const note = await askText('Ghi chú cho sản phẩm', p?.note || '');
       if (note != null) { await api(`/sp/products/${b.dataset.note}`, { method: 'PATCH', body: { note } }); renderSpResearch(); }
     }
     if (b.dataset.mklink) {

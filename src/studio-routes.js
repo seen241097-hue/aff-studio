@@ -17,6 +17,7 @@ for (const f of fs.readdirSync(dir)) if (f.startsWith('tmp-')) fs.rmSync(path.jo
 
 const r = express.Router();
 const bad = (m, s = 400) => Object.assign(new Error(m), { httpStatus: s });
+const { platformOf, cleanLink } = require('./links');
 const wrap = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => {
   console.error('[studio]', e.message);
   for (const f of [...(req.files || []), req.file].filter(Boolean)) fs.rmSync(f.path, { force: true });
@@ -37,15 +38,6 @@ const upload = (max, count) => {
   }).array('files', count);
   return (req, res, next) => m(req, res, (e) => (e ? res.status(400).json({ error: e.code === 'LIMIT_FILE_SIZE' ? 'File quá lớn' : 'Không nhận được file' }) : next()));
 };
-
-const LINKS = [['tiktok', /^https:\/\/([a-z0-9-]+\.)*(tiktok|tiktokshop)\.com\//i], ['shopee', /^https:\/\/([a-z0-9-]+\.)*(shopee\.(vn|sg|co\.th|com\.my|ph|co\.id|tw|com\.br)|shp\.ee)\//i]];
-const platformOf = (link) => LINKS.find(([, re]) => re.test(link))?.[0] || null;
-// Tin nhắn chia sẻ thường kèm chữ, chỉ lấy phần link
-function cleanLink(v) {
-  const link = String(v || '').match(/https:\/\/[^\s"'<>]+/)?.[0]?.slice(0, 1500) || '';
-  if (String(v || '').trim() && !platformOf(link)) throw bad('Hãy dán link sản phẩm của TikTok Shop hoặc Shopee');
-  return link || null;
-}
 
 const project = (id) => { const p = db.prepare('SELECT * FROM studio_projects WHERE id=?').get(Number(id)); if (!p) throw bad('Không tìm thấy video này', 404); return p; };
 const fileOf = (id, pid) => db.prepare('SELECT * FROM studio_files WHERE id=? AND project_id=?').get(Number(id), pid);
@@ -213,7 +205,8 @@ r.post('/files/:id/to-queue', wrap((req, res) => {
   const name = newName('.mp4');
   fs.copyFileSync(path.join(dir, f.filename), path.join(cfg.uploadDir, name));
   const id = db.prepare('INSERT INTO media (filename, original_name, mime, size, created_at) VALUES (?,?,?,?,?)').run(name, f.original_name, 'video/mp4', f.size, Date.now()).lastInsertRowid;
-  res.json({ media_id: Number(id), duration: Math.round(f.duration), ai: !!f.ai });
+  const p = project(f.project_id);
+  res.json({ media_id: Number(id), duration: Math.round(f.duration), ai: !!f.ai, link: p.link || '', product: p.name });
 }));
 
 // ---------- Việc chạy lâu: mỗi dự án một việc, dựng video lần lượt ----------

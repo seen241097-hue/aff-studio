@@ -1,6 +1,6 @@
 // AFF Studio – ứng dụng Windows (Electron)
 'use strict';
-const { app, BrowserWindow, Tray, Menu, dialog, ipcMain, shell, nativeImage, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, dialog, ipcMain, shell, nativeImage, session, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -114,6 +114,23 @@ function showWindow() {
   if (!win || win.isDestroyed()) { createWindow(appCfg); win.once('ready-to-show', () => win?.focus()); return; }
   if (win.isMinimized()) win.restore();
   win.show(); win.focus();
+}
+
+// Bản nháp đã vào Hộp thư TikTok: nhắc người dùng gắn giỏ rồi tự đăng
+const notes = new Set(); // giữ tham chiếu, nếu không thông báo bị dọn thì bấm vào không có tác dụng
+function notifyCart(post) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({
+    title: `Video đã vào Hộp thư TikTok @${post.username || ''}`, icon: ICON,
+    body: post.product_name ? `Mở TikTok trên điện thoại, gắn sản phẩm "${post.product_name}" rồi đăng.` : 'Mở TikTok trên điện thoại, gắn giỏ hàng rồi đăng.',
+  });
+  notes.add(n);
+  n.on('close', () => notes.delete(n));
+  n.on('click', () => {
+    notes.delete(n); showWindow();
+    win?.webContents.executeJavaScript("location.hash = 'queue'").catch(() => {});
+  });
+  n.show();
 }
 
 function createTray() {
@@ -255,6 +272,7 @@ app.whenReady().then(async () => {
   appCfg = cfg;
   createTray();
   createWindow(cfg);
+  require('../src/scheduler').events.on('needs-cart', notifyCart);
 });
 
 // Kiểm tra tự động khi build: gọi vài API rồi thoát với mã 0 nếu ổn

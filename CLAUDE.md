@@ -43,6 +43,7 @@ src/tiktok.js          Token (mã hóa), refresh, user info, creator_info, đăn
 src/scheduler.js       Mỗi 30 giây: đăng bài đến hạn, kiểm tra trạng thái. Mỗi giờ: đồng bộ số liệu
 src/shopee.js          Client GraphQL có ký SHA256 (appId+ts+body+secret); có truy vấn dự phòng tối giản
 src/shopee-import.js   Đọc báo cáo đơn CSV/Excel của Shopee (thủ công) và TikTok Shop (đoán cột, người dùng xác nhận)
+src/links.js           Nhận link sản phẩm TikTok Shop / Shopee (dùng chung cho Làm video và Hàng chờ)
 src/xlsx.js            Đọc sheet đầu của file .xlsx, không cần thư viện
 src/market.js          Sản phẩm của sàn: bảng market_products + market_snaps (mốc lượt bán theo ngày), điểm tiềm năng, tự lấy từ API Shopee mỗi ngày
 src/market-routes.js   /api/market/:platform (shopee | tiktok): danh sách, nhập file, đồng bộ, đánh dấu
@@ -91,6 +92,8 @@ build-res/icon.ico     Icon cho bản Windows
 - Người dùng đã kết nối được tài khoản TikTok đầu tiên qua Sandbox (24/12/2026).
 - Dữ liệu sàn: không cào web. Shopee lấy từ CSV "Lấy link hàng loạt" hoặc Open API; TikTok Shop lấy từ file xuất của công cụ bên thứ ba. Tên cột các file này chưa đối chiếu với file thật.
 - Làm video: chữ và phụ đề do canvas vẽ thành PNG (ffmpeg đi kèm có thể không có `drawtext`), giờ phụ đề chia theo số ký tự nên chỉ gần đúng. Lấy ảnh sản phẩm qua cửa sổ Electron người dùng tự xem (IPC `grab-*`), không tải trang từ máy chủ, không vượt captcha. AIdancing không có API tự đăng ký: chỉ mở web và chép nội dung, không tự bấm.
+- Link sản phẩm của bài đăng (`posts.product_link`, `product_name`) chỉ để nhắc người dùng tự gắn giỏ: API TikTok không có trường sản phẩm, bản nháp cũng không nhận mô tả. Bài vào Hộp thư thì `scheduler.events` phát `needs-cart`, Electron hiện thông báo Windows.
+- Cửa sổ Electron không có `prompt()`: dùng `askText()` trong shopee.js.
 - Ảnh bìa là một lớp phủ nửa giây đầu video (canvas vẽ, `coverCanvas`), nên nó là khung hình đầu tiên, TikTok lấy làm bìa mặc định khi đăng qua API.
 - Gemini và Vclip đã chạy được với khóa thật của người dùng (24/12/2026); khóa Claude thật thì chưa thử. Khóa demo của cả ba là `demo`.
 - Giọng Vclip thật đọc khoảng 25 ký tự mỗi giây. App đo lại theo từng giọng sau mỗi lần tạo (`kv.vclip_rates`), chưa đo thì dùng 21. Độ dài kịch bản và nút "AI sửa" lời thoại đều tính theo số này.

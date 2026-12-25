@@ -1,10 +1,12 @@
 // Tiến trình nền: đăng bài đến giờ, theo dõi trạng thái, đồng bộ số liệu.
 const fs = require('fs');
 const path = require('path');
+const { EventEmitter } = require('events');
 const db = require('./db');
 const cfg = require('./config');
 const tt = require('./tiktok');
 
+const events = new EventEmitter(); // 'needs-cart': bản nháp đã vào Hộp thư TikTok, app Electron hiện thông báo
 const log = (...a) => console.log(new Date().toISOString(), '[lịch]', ...a);
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -61,6 +63,7 @@ async function pollProcessing() {
         db.prepare(`UPDATE posts SET status='published', tiktok_video_id=? WHERE id=?`).run(vid ? String(vid) : null, post.id);
       } else if (s.status === 'SEND_TO_USER_INBOX') {
         db.prepare(`UPDATE posts SET status='needs_cart' WHERE id=?`).run(post.id);
+        events.emit('needs-cart', { ...post, username: db.prepare('SELECT username FROM accounts WHERE id=?').get(post.account_id)?.username });
       } else if (s.status === 'FAILED') {
         db.prepare(`UPDATE posts SET status='failed', error=? WHERE id=?`).run(`TikTok: ${s.fail_reason || 'thất bại'}`, post.id);
       } else if (Date.now() - post.posted_at > 2 * 60 * 60 * 1000) {
@@ -155,4 +158,4 @@ function start() {
   setTimeout(() => syncAll().catch(() => {}), 10 * 1000);
 }
 
-module.exports = { start, tick, syncAccount, syncAll };
+module.exports = { events, start, tick, syncAccount, syncAll };

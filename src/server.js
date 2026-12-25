@@ -6,6 +6,7 @@ const multer = require('multer');
 const accountScore = require('./account-score');
 const cfg = require('./config');
 const db = require('./db');
+const { cleanLink } = require('./links');
 const tt = require('./tiktok');
 const scheduler = require('./scheduler');
 const { sign, unsign, randomToken } = require('./crypto');
@@ -278,9 +279,10 @@ const upload = multer({
 
 app.post('/api/media', upload.single('video'), wrap((req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Chỉ nhận video MP4, MOV hoặc WebM' });
+  const name = Buffer.from(req.file.originalname, 'latin1').toString('utf8'); // multer đọc tên file dạng latin1
   const id = db.prepare(`INSERT INTO media (filename, original_name, mime, size, created_at) VALUES (?,?,?,?,?)`)
-    .run(req.file.filename, req.file.originalname, req.file.mimetype, req.file.size, Date.now()).lastInsertRowid;
-  res.json({ id, size: req.file.size, name: req.file.originalname });
+    .run(req.file.filename, name, req.file.mimetype, req.file.size, Date.now()).lastInsertRowid;
+  res.json({ id, size: req.file.size, name });
 }));
 
 app.get('/api/media/:id/file', wrap((req, res) => {
@@ -303,9 +305,12 @@ app.post('/api/posts', wrap((req, res) => {
   if (!items.length) return res.status(400).json({ error: 'Chưa chọn tài khoản' });
   if (mode === 'direct' && !b.consent) return res.status(400).json({ error: 'Cần xác nhận đồng ý trước khi đăng' });
   const title = String(b.title || '').slice(0, 2200);
+  let link;
+  try { link = cleanLink(b.product_link); } catch (e) { return res.status(400).json({ error: e.message }); }
+  const product = String(b.product_name || '').trim().slice(0, 100) || null;
   const ins = db.prepare(`INSERT INTO posts (account_id, media_id, mode, title, privacy_level, disable_comment, disable_duet,
-      disable_stitch, brand_organic, brand_content, is_aigc, scheduled_at, status, created_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'pending_approval',?)`);
+      disable_stitch, brand_organic, brand_content, is_aigc, scheduled_at, status, created_at, product_link, product_name)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'pending_approval',?,?,?)`);
   // kiểm tra hết trước, rồi mới lưu (không lưu dở dang)
   for (const it of items) {
     if (!db.prepare('SELECT id FROM accounts WHERE id=?').get(Number(it.account_id))) {
@@ -321,7 +326,7 @@ app.post('/api/posts', wrap((req, res) => {
   const ids = db.transaction(() => items.map((it) => ins.run(Number(it.account_id), media.id, mode, title,
     mode === 'direct' ? it.privacy_level : null,
     it.disable_comment ? 1 : 0, it.disable_duet ? 1 : 0, it.disable_stitch ? 1 : 0,
-    b.brand_organic ? 1 : 0, b.brand_content ? 1 : 0, b.is_aigc ? 1 : 0, when, Date.now()).lastInsertRowid))();
+    b.brand_organic ? 1 : 0, b.brand_content ? 1 : 0, b.is_aigc ? 1 : 0, when, Date.now(), link, product).lastInsertRowid))();
   res.json({ ok: true, ids });
 }));
 
@@ -354,6 +359,15 @@ app.post('/api/posts/:id/cancel', wrap((req, res) => {
 }));
 app.post('/api/posts/:id/cart-done', wrap((req, res) => {
   res.json({ ok: setStatus(Number(req.params.id), ['needs_cart'], 'published') > 0 });
+}));
+// Sản phẩm cần gắn: thêm hoặc sửa được cả khi bài đã lên lịch, không phải duyệt lại vì không đổi nội dung gửi TikTok
+app.post('/api/posts/:id/product', wrap((req, res) => {
+  let link;
+  try { link = cleanLink(req.body.product_link); } catch (e) { return res.status(400).json({ error: e.message }); }
+  const n = db.prepare(`UPDATE posts SET product_link=?, product_name=? WHERE id=? AND status NOT IN ('published','canceled')`)
+    .run(link, String(req.body.product_name || '').trim().slice(0, 100) || null, Number(req.params.id)).changes;
+  if (!n) return res.status(404).json({ error: 'Bài này không còn sửa được' });
+  res.json({ ok: true });
 }));
 app.post('/api/posts/:id/reschedule', wrap((req, res) => {
   const when = Number(req.body.scheduled_at);

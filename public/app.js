@@ -189,7 +189,7 @@ async function renderAccounts() {
   $('#acc-q').addEventListener('input', (e) => { accFilter.q = e.target.value; drawTable(); });
   $$('[data-g]').forEach((b) => b.addEventListener('click', () => { accFilter.group = b.dataset.g; renderAccounts(); }));
   $('#new-group').addEventListener('click', async () => {
-    const name = prompt('Tên nhóm (ví dụ: Mỹ phẩm)');
+    const name = await askText('Tên nhóm (ví dụ: Mỹ phẩm)');
     if (!name) return;
     await api('/groups', { method: 'POST', body: { name } }).catch((e) => toast(e.message, true));
     renderAccounts();
@@ -247,6 +247,9 @@ async function renderQueue() {
         <div class="bar" id="bar" hidden><div></div></div>
       </div>
       <label class="f">Mô tả &amp; hashtag<textarea id="title" rows="3" maxlength="2200" placeholder="Viết mô tả… #review #xuhuong"></textarea></label>
+      <label class="f">Link sản phẩm cần gắn giỏ (không bắt buộc)<input type="text" id="p-link" maxlength="1500" placeholder="Dán link TikTok Shop hoặc Shopee"></label>
+      <label class="f">Tên trên thẻ giỏ hàng<input type="text" id="p-name" maxlength="100" placeholder="Ngắn gọn, ví dụ: Khăn giấy TopGia XL"></label>
+      <div class="note" id="p-note"></div>
       <fieldset style="border:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
         <legend style="font-size:13px;font-weight:600;margin-bottom:8px;padding:0">Cách đăng</legend>
         <button type="button" class="mode" data-mode="draft"><b>Gửi vào bản nháp TikTok</b><span>Bạn nhận thông báo trong app, gắn giỏ hàng rồi bấm đăng</span></button>
@@ -308,6 +311,9 @@ async function renderQueue() {
   const setMode = (m) => {
     compose.mode = m;
     $$('.mode').forEach((b) => { b.classList.toggle('on', b.dataset.mode === m); b.setAttribute('aria-pressed', b.dataset.mode === m); });
+    $('#p-note').textContent = m === 'direct'
+      ? 'Đăng trực tiếp thì video lên KHÔNG có giỏ hàng, vì TikTok không cho app gắn sản phẩm. Muốn bán hàng, hãy chọn "Gửi vào bản nháp".'
+      : 'TikTok không cho app tự gắn sản phẩm. App giữ sẵn link, tên thẻ và mô tả, khi video vào Hộp thư TikTok thì nhắc bạn gắn rồi đăng.';
     $('#direct-opts').hidden = m !== 'direct';
     $('#direct-opts').style.display = m === 'direct' ? 'flex' : 'none';
     compose.selected.forEach((_, id) => drawExtra(id));
@@ -352,6 +358,7 @@ async function renderQueue() {
   if (pre) {
     compose.mediaId = pre.mediaId; compose.duration = pre.duration;
     $('#aigc').checked = pre.ai; $('#title').value = pre.title || '';
+    $('#p-link').value = pre.link || ''; $('#p-name').value = pre.product || '';
     $('#drop-inner').innerHTML = `<video src="/api/media/${pre.mediaId}/file" controls muted playsinline></video><div><b>${esc(pre.name)}</b></div><div class="small">Video từ mục Làm video ✓</div>`;
   }
   setMode(compose.mode);
@@ -456,6 +463,7 @@ async function submitPost() {
   try {
     const r = await api('/posts', { method: 'POST', body: {
       media_id: compose.mediaId, mode: compose.mode, title: $('#title').value,
+      product_link: $('#p-link').value, product_name: $('#p-name').value,
       scheduled_at: new Date($('#when').value).getTime(), items,
       brand_organic: $('#brand-organic').checked, brand_content: $('#brand-content').checked,
       is_aigc: $('#aigc').checked, consent: $('#consent').checked,
@@ -463,6 +471,42 @@ async function submitPost() {
     toast(`Đã thêm ${r.ids.length} bài vào hàng chờ – hãy bấm Duyệt để lên lịch`);
     renderQueue();
   } catch (e) { toast(e.message, true); btn.disabled = false; }
+}
+
+// Tên hàng trên sàn thường rất dài: bỏ phần trong ngoặc, lấy vài từ đầu làm tên thẻ
+function cardName(s) {
+  const t = String(s || '').replace(/\[[^\]]*\]|【[^】]*】/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.length <= 30 ? t : t.slice(0, 31).replace(/\s+\S*$/, '').slice(0, 30);
+}
+
+function productDialog(p) {
+  const d = openDialog('Sản phẩm cần gắn giỏ', `<form style="display:flex;flex-direction:column;gap:14px">
+    <label class="f">Link sản phẩm<input type="text" name="link" maxlength="1500" value="${esc(p.product_link || '')}" placeholder="Dán link TikTok Shop hoặc Shopee"></label>
+    <label class="f">Tên trên thẻ giỏ hàng<input type="text" name="name" maxlength="100" value="${esc(p.product_name || '')}" placeholder="Ngắn gọn, ví dụ: Khăn giấy TopGia XL"></label>
+    <div role="alert" style="color:var(--bad)" hidden></div>
+    <button class="btn primary">Lưu</button></form>`);
+  $('form', d).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    try {
+      await api(`/posts/${p.id}/product`, { method: 'POST', body: { product_link: f.link.value, product_name: f.name.value } });
+      d.close(); toast('Đã lưu sản phẩm'); drawQueue();
+    } catch (err) { const a = $('[role=alert]', d); a.textContent = err.message; a.hidden = false; }
+  });
+}
+
+function cartDialog(p) {
+  openDialog(`Gắn giỏ cho @${p.username || ''}`, `
+    <ol style="margin:0;padding-left:20px;line-height:1.7">
+      <li>Mở TikTok trên điện thoại, đúng tài khoản <b>@${esc(p.username || '')}</b>, vào <b>Hộp thư</b>, bấm thông báo video.</li>
+      <li>Ở màn hình đăng, bấm <b>Thêm liên kết</b>, chọn <b>Sản phẩm</b>, tìm món bên dưới rồi thêm.</li>
+      <li>Dán mô tả (TikTok không nhận mô tả kèm bản nháp).${p.is_aigc ? ' Bật nhãn nội dung do AI tạo.' : ''}</li>
+      <li>Bấm <b>Đăng</b>, rồi quay lại đây bấm "Đã gắn &amp; đăng".</li>
+    </ol>
+    ${p.product_name ? copyRow('Tên thẻ', p.product_name) : ''}
+    ${p.product_link ? copyRow('Link', p.product_link) : '<div class="note">Bài này chưa có link sản phẩm.</div>'}
+    ${p.title ? copyRow('Mô tả', p.title) : ''}
+    ${p.product_link ? `<a class="btn" href="${esc(p.product_link)}" target="_blank" rel="noopener">Mở trang sản phẩm</a>` : ''}`);
 }
 
 async function drawQueue() {
@@ -488,20 +532,26 @@ async function drawQueue() {
   }).join('');
   $$('[data-day]').forEach((b) => b.addEventListener('click', () => { compose.day = compose.day === b.dataset.day ? null : b.dataset.day; drawQueue(); }));
 
+  const product = (p) => {
+    const name = p.product_name || (p.product_link ? 'Mở sản phẩm' : '');
+    const show = name ? `Giỏ: ${p.product_link ? `<a href="${esc(p.product_link)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name)}` : '';
+    if (p.status === 'published') return show ? `<div class="small" style="margin-top:4px">${show}</div>` : '';
+    return `<div class="small" style="margin-top:6px">${show} <button type="button" class="btn sm" data-product="${p.id}">${name ? 'Sửa' : '+ Link sản phẩm'}</button></div>`;
+  };
   const list = posts.filter((p) => p.status !== 'canceled' && (!sel || new Date(p.scheduled_at).toDateString() === sel));
-  $('#q-list').innerHTML = list.length ? `<div class="tablewrap"><table class="t"><thead><tr>
+  $('#q-list').innerHTML = list.length ? `<div class="tablewrap"><table class="t" style="min-width:600px"><thead><tr>
     <th scope="col" style="width:13%">Giờ</th><th scope="col" style="width:27%">Video</th><th scope="col" style="width:18%">Tài khoản</th>
     <th scope="col" style="width:12%">Cách đăng</th><th scope="col" style="width:14%">Trạng thái</th><th scope="col" style="width:16%"><span class="sr">Thao tác</span></th>
   </tr></thead><tbody>${list.map((p) => {
     const [label, cls] = STATUS[p.status] || [p.status, 'gray'];
     let act = '';
     if (p.status === 'pending_approval') act = `<button class="btn sm primary" data-approve="${p.id}">Duyệt</button>`;
-    if (p.status === 'needs_cart') act = `<button class="btn sm" data-cart="${p.id}">Đã gắn &amp; đăng</button>`;
+    if (p.status === 'needs_cart') act = `<button class="btn sm primary" data-howcart="${p.id}">Gắn giỏ</button> <button class="btn sm" data-cart="${p.id}">Đã gắn &amp; đăng</button>`;
     if (p.status === 'failed') act = `<button class="btn sm" data-resched="${p.id}">Dời lịch</button>`;
     if (['pending_approval', 'scheduled', 'failed'].includes(p.status)) act += ` <button class="btn sm" data-cancel="${p.id}">Hủy</button>`;
     return `<tr>
       <td><b>${fmtTime(p.scheduled_at)}</b></td>
-      <td>${esc(p.title ? p.title.slice(0, 60) : p.original_name)}<div class="small">${esc(p.original_name || '')} · ${fmtSize(p.size)}</div></td>
+      <td>${esc(p.title ? p.title.slice(0, 60) : p.original_name)}<div class="small">${esc(p.original_name || '')} · ${fmtSize(p.size)}</div>${product(p)}</td>
       <td>@${esc(p.username || '')}</td>
       <td>${p.mode === 'direct' ? 'Trực tiếp' + `<div class="small">${PRIVACY_LABEL[p.privacy_level] || ''}</div>` : 'Bản nháp'}</td>
       <td><span class="tag ${cls}" title="${esc(p.error || '')}">${label}</span>${p.error && p.status === 'failed' ? `<div class="small" style="margin-top:4px;max-width:200px">${esc(p.error)}</div>` : ''}</td>
@@ -510,15 +560,17 @@ async function drawQueue() {
 
   $('#q-list').onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    const post = posts.find((p) => String(p.id) === (b.dataset.product || b.dataset.howcart));
+    if (post) return b.dataset.product ? productDialog(post) : cartDialog(post);
     try {
       if (b.dataset.approve) await api(`/posts/${b.dataset.approve}/approve`, { method: 'POST' });
       if (b.dataset.cancel) await api(`/posts/${b.dataset.cancel}/cancel`, { method: 'POST' });
       if (b.dataset.cart) await api(`/posts/${b.dataset.cart}/cart-done`, { method: 'POST' });
       if (b.dataset.resched) {
-        const v = prompt('Giờ đăng mới (dd/mm/yyyy hh:mm)', '');
-        const m = v && v.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);
-        if (!m) return toast('Sai định dạng thời gian', true);
-        const when = new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]).getTime();
+        const v = await askText('Giờ đăng mới', toLocalInput(new Date(Date.now() + 36e5)), 'datetime-local');
+        if (v == null) return;
+        const when = new Date(v).getTime();
+        if (!when) return toast('Hãy chọn đủ ngày và giờ', true);
         await api(`/posts/${b.dataset.resched}/reschedule`, { method: 'POST', body: { scheduled_at: when } });
         toast('Đã dời lịch – bấm Duyệt lại để xác nhận');
       }

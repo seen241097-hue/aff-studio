@@ -8,6 +8,7 @@ Lần đầu mở, Windows có thể hiện "Windows protected your PC". Bấm *
 
 ## Có gì trong bản này
 
+- **Mới (1.9.0): link sản phẩm trong Hàng chờ.** Lưu sẵn link và tên thẻ giỏ hàng cho từng bài. Khi video vào Hộp thư TikTok, app hiện thông báo và có nút "Gắn giỏ" để chép tên thẻ, link, mô tả. Bạn vẫn tự gắn và đăng trên điện thoại vì TikTok không cho app gắn sản phẩm. Sửa luôn: các nút "Dời lịch", tạo nhóm và ghi chú sản phẩm không mở được ô nhập trong app Windows.
 - **Mới (1.8.0): tùy chọn xuất video và ảnh bìa.** Chọn khổ dọc hoặc ngang, 720p, 1080p hoặc 2K, 24, 30 hoặc 60 khung hình mỗi giây. AI chọn một ảnh sản phẩm làm ảnh bìa kèm chữ lớn, sửa được và lưu riêng được.
 - **Sửa (1.7.1):** mạng chập chờn thì app tự thử lại Gemini tới 3 lần, Gemini trả lời chậm thì chuyển sang bản nhẹ, báo lỗi ghi rõ nguyên nhân.
 - **Mới (1.7.0): AI sửa lời thoại.** Trong phần Lồng tiếng, chọn dài hơn, ngắn hơn, vừa với video hoặc số giây, ghi thêm ý muốn sửa rồi bấm "AI sửa". Có nút lấy lại lời cũ. App đo tốc độ thật của từng giọng Vclip nên ước tính thời lượng sát hơn, và AI viết kịch bản không còn bị ngắn.

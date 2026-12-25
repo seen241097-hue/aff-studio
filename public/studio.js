@@ -659,7 +659,7 @@ function bindStudio() {
     if ((b = t('[data-toq]'))) {
       try {
         const r = await api(`/studio/files/${b.dataset.toq}/to-queue`, { method: 'POST' });
-        compose.preset = { mediaId: r.media_id, duration: r.duration, ai: r.ai, name: st_.project.name, title: st_.project.script ? [st_.project.script.caption, st_.project.script.hashtags.join(' ')].filter(Boolean).join('\n') : '' };
+        compose.preset = { mediaId: r.media_id, duration: r.duration, ai: r.ai, name: st_.project.name, link: r.link, product: cardName(r.product), title: st_.project.script ? [st_.project.script.caption, st_.project.script.hashtags.join(' ')].filter(Boolean).join('\n') : '' };
         location.hash = 'queue';
       } catch (err) { toast(err.message, true); }
     }
