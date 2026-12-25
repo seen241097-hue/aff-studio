@@ -79,7 +79,7 @@ build-res/icon.ico     Icon cho bản Windows
 
 ## Tình trạng hiện tại (12/2026)
 
-- Đã phát hành tới v1.8.0 (Làm video, AI tự làm từ link, AI sửa lời thoại, tùy chọn xuất video, AI chọn ảnh bìa).
+- Đã phát hành tới v1.9.0 (Làm video, AI tự làm từ link, AI sửa lời thoại, tùy chọn xuất video, AI chọn ảnh bìa, link sản phẩm và nhắc gắn giỏ trong Hàng chờ).
 - App TikTok "AFF Studio" trên developers.tiktok.com:
   - Nền tảng Desktop, Redirect URI `http://localhost:3000/auth/tiktok/callback`.
   - Đã xác minh URL prefix `https://seen241097-hue.github.io/aff-studio/`.
