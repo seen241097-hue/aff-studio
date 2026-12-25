@@ -20,15 +20,29 @@ const settings = () => ({ gemini: !!savedKey('gemini'), claude: !!savedKey('clau
 // Hai tên do Google giữ luôn trỏ tới bản Flash mới; bản Lite dùng khi bản chính hết lượt hoặc quá tải
 const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
 const GEMINI_URL = cfg.demo ? 'http://127.0.0.1:4000/gemini/v1beta' : 'https://generativelanguage.googleapis.com/v1beta';
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 async function gemini(url, key, body, signal) {
   let res, j;
-  try {
-    res = await fetch(GEMINI_URL + url, {
-      method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
-      body: body && JSON.stringify(body), signal: AbortSignal.any([AbortSignal.timeout(3 * 60e3), ...(signal ? [signal] : [])]),
-    });
-    j = await res.json();
-  } catch { throw bad(signal?.aborted ? 'Đã hủy' : 'Không kết nối được Gemini. Kiểm tra mạng rồi thử lại.'); }
+  for (let i = 0; !res; i++) {
+    const limit = AbortSignal.timeout(body ? 100e3 : 30e3);
+    try {
+      const r = await fetch(GEMINI_URL + url, {
+        method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+        body: body && JSON.stringify(body), signal: AbortSignal.any([limit, ...(signal ? [signal] : [])]),
+      });
+      const text = await r.text();
+      try { j = JSON.parse(text); } catch { if (r.ok) throw new Error('Trả lời không phải JSON'); j = {}; } // trang lỗi HTML: xét theo mã HTTP ở dưới
+      res = r;
+    } catch (e) {
+      if (signal?.aborted) throw bad('Đã hủy');
+      if (limit.aborted) throw Object.assign(bad('Gemini trả lời quá chậm. Thử lại sau ít phút.'), { tryNext: true });
+      const why = String(e.cause?.code || e.cause?.message || e.message).slice(0, 80);
+      console.error('[gemini] mất kết nối lần', i + 1, why);
+      if (i >= 2) throw bad(`Không kết nối được Gemini sau 3 lần thử. Kiểm tra mạng, tắt VPN nếu đang bật rồi thử lại (mã: ${why}).`);
+      await pause(1000 * (i + 1)); // mạng chập chờn thường chỉ rớt một lần
+      if (signal?.aborted) throw bad('Đã hủy');
+    }
+  }
   if (res.ok) return j;
   const m = String(j.error?.message || `HTTP ${res.status}`), reasons = (j.error?.details || []).map((x) => x.reason);
   const e = bad(res.status === 401 || reasons.includes('API_KEY_INVALID') ? 'Gemini không nhận khóa API này. Kiểm tra lại khóa.'

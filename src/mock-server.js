@@ -200,7 +200,9 @@ const server = http.createServer(async (req, res) => {
   // Gemini giả lập: khóa "demo"; khóa "hetluot" thì bản chính báo hết lượt, bản Lite vẫn chạy; "hetsach" thì cả hai đều hết
   if (p.startsWith('/gemini/v1beta/models')) {
     const key = req.headers['x-goog-api-key'];
-    if (!['demo', 'hetluot', 'hetsach'].includes(key)) return json(res, 400, { error: { code: 400, message: 'API key not valid.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } });
+    if (req.method === 'POST' && (key === 'matmang' || (key === 'chapchon' && (server.drops = (server.drops || 0) + 1) % 3))) return req.socket.destroy(); // thử mạng rớt
+    if (req.method === 'POST' && key === 'trangloi') { res.writeHead(503, { 'Content-Type': 'text/html' }); return res.end('<html>'); }
+    if (!['demo', 'hetluot', 'hetsach', 'matmang', 'chapchon', 'trangloi'].includes(key)) return json(res, 400, { error: { code: 400, message: 'API key not valid.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } });
     if (req.method === 'GET') return json(res, 200, { models: [] });
     if (key === 'hetsach' || (key === 'hetluot' && !p.includes('lite'))) return json(res, 429, { error: { code: 429, message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } });
     const parts = JSON.parse(body.toString()).contents[0].parts, images = parts.filter((x) => x.inlineData).length;
