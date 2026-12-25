@@ -98,6 +98,15 @@ r.post('/projects/:id/rewrite', wrap((req, res) => {
   res.json({ job: jobOf(p.id) });
 }));
 
+// AI chọn ảnh bìa và chữ trên bìa
+r.post('/projects/:id/cover', wrap((req, res) => {
+  const p = project(req.params.id), b = req.body || {}, images = aiImages(p.id);
+  if (!ai.settings()[b.provider]) throw bad('Chưa có khóa API cho AI đang chọn');
+  if (!images.length) throw bad('Chưa có ảnh sản phẩm nào ở mục 1 để chọn');
+  startJob(p.id, 'cover', async (job) => { job.cover = await ai.pickCover(p, { provider: b.provider, text: String(b.text || '').slice(0, 5000), notes: b.notes, ratio: b.ratio }, images, job); return null; });
+  res.json({ job: jobOf(p.id) });
+}));
+
 // ---------- Dự án ----------
 r.get('/projects', wrap((req, res) => {
   res.json({ projects: db.prepare(`SELECT p.id, p.name, p.link, p.platform, p.price, p.updated_at,
@@ -210,7 +219,7 @@ r.post('/files/:id/to-queue', wrap((req, res) => {
 // ---------- Việc chạy lâu: mỗi dự án một việc, dựng video lần lượt ----------
 const jobs = new Map();
 let queue = Promise.resolve();
-const jobOf = (pid) => { const j = jobs.get(pid); return j ? { type: j.type, state: j.state, progress: j.progress, error: j.error, file_id: j.file_id, text: j.text } : null; };
+const jobOf = (pid) => { const j = jobs.get(pid); return j ? { type: j.type, state: j.state, progress: j.progress, error: j.error, file_id: j.file_id, text: j.text, cover: j.cover } : null; };
 function startJob(pid, type, fn, serial) {
   if (jobs.get(pid)?.state === 'running') throw bad('Đang có việc khác chạy cho video này, hãy chờ xong');
   const job = { type, state: 'running', progress: 0, error: null, file_id: null };
@@ -261,13 +270,15 @@ r.post('/projects/:id/render', upload(8e6, 120), wrap((req, res) => {
   if (voice && voice.duration > 600) throw bad('Giọng đọc dài quá 10 phút');
   const ov = Array.isArray(s.overlays) ? s.overlays : [];
   if (ov.length !== caps.length) throw bad('Thiếu ảnh phụ đề');
-  const overlays = ov.map((o, i) => ({ file: caps[i].path, y: Math.round(num(o.y, 0, 1900, 1300)), from: num(o.from, 0, 600, 0), to: num(o.to, 0, 600, 0) }));
+  const short = [720, 1080, 1440].includes(Number(s.res)) ? Number(s.res) : 1080, long = (short * 16) / 9;
+  const [width, height] = s.ratio === 'ngang' ? [long, short] : [short, long], fps = [24, 30, 60].includes(Number(s.fps)) ? Number(s.fps) : 30;
+  const overlays = ov.map((o, i) => ({ file: caps[i].path, y: Math.round(num(o.y, 0, height - 20, 0)), from: num(o.from, 0, 600, 0), to: num(o.to, 0, 600, 0) }));
   const ai = items.some((x) => x.f.ai) || !!voice?.ai;
   startJob(p.id, 'render', async (job) => {
     const tmp = fs.mkdtempSync(path.join(dir, 'tmp-')), name = newName('.mp4');
     try {
       await render({
-        items, overlays, fit: s.fit === 'blur' ? 'blur' : 'cover', clipVolume: num(s.clip_volume, 0, 1, voice ? 0.2 : 1),
+        width, height, fps, items, overlays, fit: s.fit === 'blur' ? 'blur' : 'cover', clipVolume: num(s.clip_volume, 0, 1, voice ? 0.2 : 1),
         voice: voice && path.join(dir, voice.filename), voiceSeconds: voice?.duration || 0,
         music: music && path.join(dir, music.filename), musicVolume: num(s.music_volume, 0, 1, 0.15),
       }, path.join(dir, name), tmp, job);

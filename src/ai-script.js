@@ -226,22 +226,46 @@ async function rewrite(p, o, job) {
   } catch (e) { throw explain(e); }
 }
 
-async function write(p, o, images, job) {
-  const who = which(o.provider);
+// Thu nhỏ ảnh cho đỡ tốn, rồi giao cho go(pics, ids, signal)
+async function withPics(who, images, job, go) {
   if (!savedKey(who)) throw bad('Chưa có khóa API');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aff-ai-'));
-  const ctl = new AbortController();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aff-ai-')), ctl = new AbortController();
   try {
     const pics = [], ids = images.map((x) => x.id);
-    for (const [i, f] of images.slice(0, MAX_IMAGES).entries()) { // thu nhỏ ảnh để đỡ tốn tiền
+    for (const [i, f] of images.slice(0, MAX_IMAGES).entries()) {
       const out = path.join(tmp, i + '.jpg');
       await ff.run(['-i', f.path, '-frames:v', '1', '-vf', "scale='min(900,iw)':'min(900,ih)':force_original_aspect_ratio=decrease", '-q:v', '4', out], { job });
       pics.push(fs.readFileSync(out).toString('base64'));
     }
     if (job.canceled) throw bad('Đã hủy');
     job.progress = 0.3; job.kill = () => ctl.abort();
-    return parse(await ask(who, request(p, o, pics.length), pics, SCHEMA, SAMPLE, ctl.signal), ids);
+    return await go(pics, ids, ctl.signal);
   } catch (e) { throw explain(e); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
+const write = (p, o, images, job) => withPics(which(o.provider), images, job, async (pics, ids, signal) => parse(await ask(o.provider, request(p, o, pics.length), pics, SCHEMA, SAMPLE, signal), ids));
 
-module.exports = { MAX_IMAGES, settings, saveKey, chatPrompt, parse, write, rewrite };
+// ---------- Chọn ảnh bìa ----------
+function coverRequest(p, o, count) {
+  return `<san_pham>
+Tên: ${p.name}
+Ghi chú của người bán: ${String(o.notes || '').trim().slice(0, 1500) || 'không có'}
+</san_pham>
+${o.text ? `\n<loi_thoai_video>\n${o.text}\n</loi_thoai_video>\n` : ''}
+Có ${count} ảnh gửi kèm, đánh số từ 1 theo thứ tự gửi. Hãy chọn một ảnh làm ảnh bìa cho video ${o.ratio === 'ngang' ? 'ngang 16:9' : 'dọc 9:16'} này.
+
+Ảnh bìa hiện rất nhỏ trên trang kênh, nên ưu tiên ảnh rõ nét, sản phẩm to và dễ nhận ra, nền gọn, ít chữ có sẵn. Không chọn ảnh của sản phẩm khác.
+
+Trả về:
+- image: số của ảnh được chọn.
+- title: chữ lớn trên bìa, 3 đến 7 tiếng, tối đa 32 ký tự, gợi đúng rắc rối hoặc công dụng. Không nói quá, không ghi giá, không dùng thông tin không có ở trên.
+- reason: một câu ngắn vì sao chọn ảnh này.`;
+}
+const pickCover = (p, o, images, job) => withPics(which(o.provider), images, job, async (pics, ids, signal) => {
+  const t = String(await ask(o.provider, coverRequest(p, o, pics.length), pics, obj({ image: num, title: str, reason: str }), '{"image":1,"title":"","reason":""}', signal) || '');
+  let j; try { j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch { throw bad('Không đọc được câu trả lời của AI. Hãy thử lại.'); }
+  const file_id = ids[Number(j.image) - 1], s = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+  if (!file_id) throw bad('AI chưa chọn được ảnh nào. Hãy thử lại hoặc tự chọn ảnh.');
+  return { file_id, title: s(j.title, 60), reason: s(j.reason, 300) };
+});
+
+module.exports = { MAX_IMAGES, settings, saveKey, chatPrompt, parse, write, rewrite, pickCover };

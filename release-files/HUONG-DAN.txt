@@ -60,7 +60,8 @@
      mã giọng. App luôn hỏi trước khi dùng credit. Lời ngắn quá hay dài quá
      thì chọn độ dài rồi bấm "AI sửa", không ưng thì "Lấy lại lời cũ". Sửa
      lời xong phải tạo lại giọng đọc.
-  5. Xuất video, xem lại rồi bấm "Đưa vào hàng chờ" hoặc "Lưu".
+  5. Chọn khổ dọc hoặc ngang, độ phân giải, số khung hình mỗi giây. Bấm "AI
+     chọn ảnh bìa" nếu muốn có bìa. Xuất video, xem lại rồi bấm "Đưa vào hàng chờ" hoặc "Lưu".
 - Top sản phẩm > Đơn của tôi:
   + Đơn Shopee tự có trong bảng. Đơn TikTok Shop: tải báo cáo đơn affiliate
     trong TikTok Shop (CSV hoặc Excel), bấm "Nhập báo cáo", chọn tài khoản.

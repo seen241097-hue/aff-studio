@@ -1,20 +1,20 @@
-// Dựng video dọc 1080x1920: ghép clip/ảnh, chèn chữ, trộn tiếng gốc + nhạc + giọng đọc
+// Dựng video dọc hoặc ngang: ghép clip/ảnh, chèn chữ, trộn tiếng gốc + nhạc + giọng đọc
 const fs = require('fs');
 const path = require('path');
 const ff = require('./ffmpeg');
 
-const W = 1080, H = 1920, FPS = 30;
 const X264 = (crf) => ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p'];
 
-function frame(fit) {
+function frame(fit, W, H) {
   const cover = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
   return fit === 'blur'
-    ? `split[a][b];[a]${cover},boxblur=30:2[bg];[b]scale=${W}:${H}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`
+    ? `split[a][b];[a]${cover},boxblur=${Math.round(Math.min(W, H) / 36)}:2[bg];[b]scale=${W}:${H}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`
     : cover;
 }
 
-// spec: { items:[{file, image, hasAudio, start, seconds}], fit, clipVolume, music, musicVolume, voice, voiceSeconds, overlays:[{file,y,from,to}] }
+// spec: { width, height, fps, items:[{file, image, hasAudio, start, seconds}], fit, clipVolume, music, musicVolume, voice, voiceSeconds, overlays:[{file,y,from,to}] }
 async function render(spec, out, tmp, job) {
+  const { width: W, height: H, fps: FPS } = spec, up = Math.min(W, H) > 1080 ? 1.5 : 2; // phóng ảnh to trước khi zoom cho đỡ rung
   const cut = spec.items.reduce((s, x) => s + x.seconds, 0);
   const total = Math.max(cut, spec.voice ? spec.voiceSeconds + 0.4 : 0);
   let done = 0;
@@ -23,11 +23,11 @@ async function render(spec, out, tmp, job) {
   for (const [i, it] of spec.items.entries()) {
     const name = `s${i}.mkv`, t = it.seconds.toFixed(3);
     // Ảnh được phóng to rất chậm cho đỡ tĩnh
-    const zoom = it.image ? `,scale=${W * 2}:${H * 2},zoompan=z='min(1+0.0007*on,1.15)':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=${W}x${H}:fps=${FPS}` : `,fps=${FPS}`;
+    const zoom = it.image ? `,scale=${W * up}:${H * up},zoompan=z='min(1+${(0.021 / FPS).toFixed(6)}*on,1.15)':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=${W}x${H}:fps=${FPS}` : `,fps=${FPS}`;
     await ff.run([
       ...(it.image ? ['-loop', '1', '-framerate', String(FPS), '-t', t] : ['-ss', it.start.toFixed(3), '-t', t]), '-i', it.file,
       '-f', 'lavfi', '-t', t, '-i', 'anullsrc=r=48000:cl=stereo',
-      '-filter_complex', `[0:v]${frame(spec.fit)}${zoom},setsar=1,tpad=stop_mode=clone:stop_duration=1,format=yuv420p[v];${it.hasAudio ? '[0:a:0]aresample=48000,aformat=channel_layouts=stereo,apad[a]' : '[1:a]anull[a]'}`,
+      '-filter_complex', `[0:v]${frame(spec.fit, W, H)}${zoom},setsar=1,tpad=stop_mode=clone:stop_duration=1,format=yuv420p[v];${it.hasAudio ? '[0:a:0]aresample=48000,aformat=channel_layouts=stereo,apad[a]' : '[1:a]anull[a]'}`,
       '-map', '[v]', '-map', '[a]', '-t', t, ...X264(16), '-c:a', 'pcm_s16le', name,
     ], { cwd: tmp, job, onTime: (s) => { job.progress = Math.min(0.99, (done + s) / work); } });
     done += it.seconds;

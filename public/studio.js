@@ -50,14 +50,18 @@ async function renderStudio() {
   };
 }
 
-const ST_DEFAULT = { items: [], fit: 'cover', clip_volume: null, music_volume: 0.15, music_id: null, voice_id: null, script: '', script_prev: '', rw_len: 'longer', rw_wish: '', caption: true, heading: '', speed: 1, vclip_voice: '', ai: { provider: 'gemini', seconds: 20, style: 'daily', notes: '', wish: '', page: '' } };
+const ST_DEFAULT = { items: [], fit: 'cover', clip_volume: null, music_volume: 0.15, music_id: null, voice_id: null, script: '', script_prev: '', rw_len: 'longer', rw_wish: '', caption: true, ratio: 'doc', res: 1080, fps: 30, cover: { file_id: null, title: '', reason: '' }, heading: '', speed: 1, vclip_voice: '', ai: { provider: 'gemini', seconds: 20, style: 'daily', notes: '', wish: '', page: '' } };
+
+const opts = (list, cur) => list.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('');
+// Kích thước khung hình đang chọn
+function stSize() { const { ratio, res } = st_.data, long = (Number(res) * 16) / 9; return ratio === 'ngang' ? [long, Number(res)] : [Number(res), long]; }
 
 async function renderStudioProject() {
   const id = st_.id;
   let r;
   try { r = await api('/studio/projects/' + id); } catch (e) { st_.id = null; toast(e.message, true); return renderStudio(); }
   [st_.vclip, st_.ai] = await Promise.all([api('/studio/vclip'), api('/studio/ai')]);
-  st_.project = r.project; st_.files = r.files; st_.data = { ...ST_DEFAULT, items: [], ...r.project.data, ai: { ...ST_DEFAULT.ai, ...r.project.data.ai } };
+  st_.project = r.project; st_.files = r.files; st_.data = { ...ST_DEFAULT, items: [], ...r.project.data, cover: { ...ST_DEFAULT.cover, ...r.project.data.cover }, ai: { ...ST_DEFAULT.ai, ...r.project.data.ai } };
   const p = r.project, d = st_.data;
   view.innerHTML = `
   <div class="head"><div><h1>Làm video</h1><p class="sub" id="st-title">${esc(p.name)}</p></div><button class="btn" id="st-back">← Tất cả video</button></div>
@@ -91,13 +95,17 @@ async function renderStudioProject() {
   <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h5"><h2 id="st-h5">5. Xuất video</h2>
     <div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 280px">Dòng chữ lớn 3 giây đầu<input type="text" id="st-heading" value="${esc(d.heading)}" maxlength="80" placeholder="Có thể để trống"></label>
       <label class="check"><input type="checkbox" id="st-caption" ${d.caption ? 'checked' : ''}>Hiện phụ đề từ lời thoại</label></div>
+    <div class="row" style="align-items:flex-end"><label class="f">Khổ video<select id="st-ratio">${opts([['doc', 'Dọc 9:16'], ['ngang', 'Ngang 16:9']], d.ratio)}</select></label>
+      <label class="f">Độ phân giải<select id="st-res">${opts([[720, '720p (nhẹ, xuất nhanh)'], [1080, '1080p (nên dùng)'], [1440, '2K (file nặng, xuất lâu)']], d.res)}</select></label>
+      <label class="f">Khung hình mỗi giây<select id="st-fps">${opts([[24, '24'], [30, '30 (nên dùng)'], [60, '60 (mượt, file nặng)']], d.fps)}</select></label></div>
+    <div id="st-cover"></div>
     <div id="st-job" role="status" style="display:flex;flex-direction:column;gap:8px"></div><div id="st-out"></div></section>`;
   drawStudio();
   bindStudio();
   followJob(r.job);
 }
 
-function drawStudio() { drawStImages(); drawStPlan(); drawStVideo(); drawStVoice(); drawStOut(); }
+function drawStudio() { drawStImages(); drawStPlan(); drawStVideo(); drawStVoice(); drawStCover(); drawStOut(); }
 
 function drawStImages() {
   const list = stFiles('image'), marks = new Map((st_.project.script?.images || []).map((x) => [x.file_id, x]));
@@ -193,7 +201,7 @@ function drawStVideo() {
     }).join('')}</tbody></table></div>` : '<div class="empty small">Chưa có đoạn nào. Thêm clip hoặc bấm vào ảnh ở mục 1.</div>'}
     <div class="row"><b id="st-total">Tổng: ${sec(total)}</b></div>
     <div class="row" style="align-items:flex-end;gap:16px">
-      <label class="f">Khung hình<select id="st-fit"><option value="cover" ${d.fit === 'cover' ? 'selected' : ''}>Lấp đầy 9:16 (cắt viền)</option><option value="blur" ${d.fit === 'blur' ? 'selected' : ''}>Giữ đủ hình, nền mờ</option></select></label>
+      <label class="f">Khung hình<select id="st-fit"><option value="cover" ${d.fit === 'cover' ? 'selected' : ''}>Lấp đầy khung (cắt viền)</option><option value="blur" ${d.fit === 'blur' ? 'selected' : ''}>Giữ đủ hình, nền mờ</option></select></label>
       <label class="f">Tiếng gốc của clip<select id="st-cv">${[['', 'Tự động (nhỏ khi có lồng tiếng)'], ['0', 'Tắt'], ['0.2', 'Nhỏ'], ['0.5', 'Vừa'], ['1', 'Giữ nguyên']].map(([v, l]) => `<option value="${v}" ${String(d.clip_volume ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="f">Nhạc nền<select id="st-music"><option value="">Không có</option>${music.map((f) => `<option value="${f.id}" ${d.music_id === f.id ? 'selected' : ''}>${esc(f.name.slice(0, 40))}</option>`).join('')}</select></label>
       <label class="f">Âm lượng nhạc<select id="st-mv">${[['0.08', 'Rất nhỏ'], ['0.15', 'Nhỏ'], ['0.35', 'Vừa'], ['0.8', 'Lớn']].map(([v, l]) => `<option value="${v}" ${String(d.music_volume) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -221,9 +229,9 @@ function drawStCount() {
 
 function drawStOut() {
   const out = stFiles('output').reverse();
-  $('#st-out').innerHTML = `<div style="display:flex;flex-direction:column;gap:16px"><div class="row"><button class="btn primary" id="st-render" ${st_.busy ? 'disabled' : ''}>Xuất video 1080×1920</button></div>
-    ${out.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px">${out.map((f) => `<div style="display:flex;flex-direction:column;gap:8px"><video controls preload="metadata" playsinline src="${fileUrl(f.id)}" style="width:100%;aspect-ratio:9/16;border-radius:12px;background:var(--track)"></video>
-      <span class="small">${fmtTime(f.created_at)} · ${sec(f.duration)} · ${fmtSize(f.size)}${f.ai ? ' · có AI' : ''}</span>
+  $('#st-out').innerHTML = `<div style="display:flex;flex-direction:column;gap:16px"><div class="row"><button class="btn primary" id="st-render" ${st_.busy ? 'disabled' : ''}>Xuất video ${stSize().join('×')}</button></div>
+    ${out.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px">${out.map((f) => `<div style="display:flex;flex-direction:column;gap:8px"><video controls preload="metadata" playsinline src="${fileUrl(f.id)}" style="width:100%;aspect-ratio:${f.width && f.height ? f.width + '/' + f.height : '9/16'};border-radius:12px;background:var(--track)"></video>
+      <span class="small">${fmtTime(f.created_at)} · ${f.width}×${f.height} · ${sec(f.duration)} · ${fmtSize(f.size)}${f.ai ? ' · có AI' : ''}</span>
       <div class="row" style="gap:6px"><button class="btn sm primary" data-toq="${f.id}">Đưa vào hàng chờ</button><a class="btn sm" href="${fileUrl(f.id)}?download=1" download>Lưu</a><button class="btn sm" data-delf="${f.id}">Xóa</button></div></div>`).join('')}</div>` : ''}</div>`;
 }
 
@@ -442,25 +450,88 @@ function splitCaptions(text) {
   }
   return out.map((x) => x.replace(/[,;:.]+$/, '')).filter(Boolean);
 }
-async function textPng(text, size, box) {
+async function textPng(text, size, box, maxWidth, k) {
   const font = `700 ${size}px "Be Vietnam Pro","Segoe UI",sans-serif`;
   const c = document.createElement('canvas'), x = c.getContext('2d');
   x.font = font;
   const lines = []; let cur = '';
-  for (const w of text.split(/\s+/)) { const t = cur ? cur + ' ' + w : w; if (cur && x.measureText(t).width > 860) { lines.push(cur); cur = w; } else cur = t; }
+  for (const w of text.split(/\s+/)) { const t = cur ? cur + ' ' + w : w; if (cur && x.measureText(t).width > maxWidth) { lines.push(cur); cur = w; } else cur = t; }
   lines.push(cur);
-  const lh = Math.round(size * 1.35), pad = 28;
-  const width = Math.ceil(Math.min(1040, Math.max(...lines.map((l) => x.measureText(l).width)) + pad * 2 + 20));
+  const lh = Math.round(size * 1.35), pad = Math.round(28 * k);
+  const width = Math.ceil(Math.max(...lines.map((l) => x.measureText(l).width)) + pad * 2 + 20 * k);
   c.width = width; c.height = lines.length * lh + pad * 2;
   x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
   // Màu chữ in vào video, không theo chủ đề của app
-  if (box) { x.fillStyle = 'rgba(255,214,10,.95)'; x.beginPath(); x.roundRect(0, 0, c.width, c.height, 28); x.fill(); }
+  if (box) { x.fillStyle = 'rgba(255,214,10,.95)'; x.beginPath(); x.roundRect(0, 0, c.width, c.height, 28 * k); x.fill(); }
   lines.forEach((l, i) => {
     const y = pad + lh * (i + 0.5);
-    if (!box) { x.strokeStyle = 'rgba(0,0,0,.85)'; x.lineWidth = size * 0.22; x.strokeText(l, width / 2, y, 1000); }
-    x.fillStyle = box ? 'rgb(17,17,17)' : 'rgb(255,255,255)'; x.fillText(l, width / 2, y, 1000);
+    if (!box) { x.strokeStyle = 'rgba(0,0,0,.85)'; x.lineWidth = size * 0.22; x.strokeText(l, width / 2, y, maxWidth * 1.15); }
+    x.fillStyle = box ? 'rgb(17,17,17)' : 'rgb(255,255,255)'; x.fillText(l, width / 2, y, maxWidth * 1.15);
   });
   return { blob: await new Promise((r) => c.toBlob(r, 'image/png')), height: c.height };
+}
+
+// Ảnh bìa: nền là chính ảnh đó làm mờ, ảnh sản phẩm để nguyên không cắt, chữ lớn phía trên (khổ dọc) hoặc bên trái (khổ ngang)
+async function coverCanvas(W, H) {
+  const { file_id, title } = st_.data.cover, img = new Image();
+  img.src = fileUrl(file_id);
+  await img.decode();
+  try { await document.fonts.load('700 60px "Be Vietnam Pro"', 'ảẫếộ'); } catch {}
+  const c = document.createElement('canvas'), x = c.getContext('2d'), text = title.trim(), wide = W > H, k = Math.min(W, H) / 1080;
+  c.width = W; c.height = H;
+  const s = Math.max(W / img.width, H / img.height) * 1.15;
+  x.filter = `blur(${36 * k}px) brightness(.62)`; x.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s); x.filter = 'none';
+  const area = !text ? [W * 0.05, H * 0.08, W * 0.9, H * 0.84] : wide ? [W * 0.5, H * 0.08, W * 0.46, H * 0.84] : [W * 0.05, H * 0.36, W * 0.9, H * 0.5];
+  const f = Math.min(area[2] / img.width, area[3] / img.height), w = img.width * f, h = img.height * f, px = area[0] + (area[2] - w) / 2, py = text && !wide ? area[1] : area[1] + (area[3] - h) / 2;
+  x.save(); x.beginPath(); x.roundRect(px, py, w, h, 36 * k); x.clip(); x.drawImage(img, px, py, w, h); x.restore();
+  if (text) {
+    const box = wide ? [W * 0.04, H * 0.1, W * 0.43, H * 0.8] : [W * 0.06, H * 0.13, W * 0.88, H * 0.21];
+    let size = 150 * k, lines;
+    for (; ; size *= 0.93) { // thu chữ tới khi vừa ô
+      x.font = `700 ${size}px "Be Vietnam Pro","Segoe UI",sans-serif`; lines = [];
+      let cur = '';
+      for (const q of text.split(/\s+/)) { const t = cur ? cur + ' ' + q : q; if (cur && x.measureText(t).width > box[2]) { lines.push(cur); cur = q; } else cur = t; }
+      lines.push(cur);
+      if ((lines.length * size * 1.25 <= box[3] && lines.every((l) => x.measureText(l).width <= box[2])) || size < 30 * k) break;
+    }
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = size * 0.2;
+    lines.forEach((l, i) => { // màu in vào ảnh, không theo chủ đề của app
+      const y = box[1] + box[3] / 2 + (i - (lines.length - 1) / 2) * size * 1.25;
+      x.strokeStyle = 'rgba(0,0,0,.9)'; x.strokeText(l, box[0] + box[2] / 2, y, box[2]); x.fillStyle = 'rgb(255,214,10)'; x.fillText(l, box[0] + box[2] / 2, y, box[2]);
+    });
+  }
+  return c;
+}
+const coverBlob = async () => { const c = await coverCanvas(...stSize()); return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92)); };
+function drawStCover() {
+  const d = st_.data, list = stFiles('image'), v = d.cover;
+  if (v.file_id && !stFile(v.file_id)) d.cover = { file_id: null, title: v.title, reason: '' };
+  $('#st-cover').innerHTML = `<div class="row" style="align-items:flex-start;gap:16px"><div id="cv-view" style="flex:none"></div>
+    <div style="display:flex;flex-direction:column;gap:12px;flex:1 1 280px"><div class="row" style="align-items:flex-end">
+      <label class="f">Ảnh bìa<select id="cv-file">${opts([['', 'Không dùng'], ...list.map((f, i) => [f.id, `Ảnh ${i + 1}`])], d.cover.file_id || '')}</select></label>
+      <label class="f" style="flex:1 1 200px">Chữ trên bìa<input type="text" id="cv-title" maxlength="60" value="${esc(d.cover.title)}" placeholder="Có thể để trống"></label></div>
+      <div class="row"><button class="btn" id="cv-ai" ${st_.busy ? 'disabled' : ''}>AI chọn ảnh bìa</button>${d.cover.file_id ? '<button class="btn" id="cv-save">Lưu ảnh bìa</button>' : ''}</div>
+      <span class="small">${d.cover.reason ? `AI chọn vì: ${esc(d.cover.reason)}. ` : ''}Ảnh bìa hiện nửa giây đầu video, nên khi đăng chọn khung hình đầu tiên làm bìa.</span></div></div>`;
+  drawCoverView();
+}
+let coverTurn = 0;
+async function drawCoverView() {
+  const turn = ++coverTurn;
+  const id = st_.data.cover.file_id, box = $('#cv-view');
+  if (!id) { box.innerHTML = ''; return; }
+  const [w, h] = stSize(), z = 640 / Math.max(w, h);
+  try {
+    const c = await coverCanvas(Math.round(w * z), Math.round(h * z));
+    c.style.cssText = `height:${w > h ? 135 : 240}px;border-radius:12px;display:block`; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Xem trước ảnh bìa');
+    if ($('#cv-view') === box && turn === coverTurn) box.replaceChildren(c);
+  } catch { box.innerHTML = '<span class="small">Không mở được ảnh này</span>'; }
+}
+async function startCover() {
+  const d = st_.data;
+  if (!stFiles('image').length) return toast('Chưa có ảnh sản phẩm nào ở mục 1', true);
+  if (!st_.ai[d.ai.provider]) return aiKeyDialog();
+  await flushStudio();
+  followJob((await api(`/studio/projects/${st_.project.id}/cover`, { method: 'POST', body: { provider: d.ai.provider, text: d.script, notes: d.ai.notes, ratio: d.ratio } })).job);
 }
 
 async function exportStudio() {
@@ -473,18 +544,19 @@ async function exportStudio() {
     await flushStudio();
     try { await document.fonts.load('700 60px "Be Vietnam Pro"', 'ảẫếộ'); } catch {}
     const cut = d.items.reduce((s, x) => s + itemSeconds(x), 0), voice = d.voice_id ? stFile(d.voice_id) : null;
-    const overlays = [], fd = new FormData();
-    if (d.heading.trim()) { const t = await textPng(d.heading.trim(), 76, true); overlays.push({ y: 300, from: 0, to: 3 }); fd.append('files', t.blob, 'h.png'); }
+    const overlays = [], fd = new FormData(), [W, H] = stSize(), k = Math.min(W, H) / 1080, wide = W > H, textW = wide ? W * 0.72 : W * 0.8;
+    if (d.heading.trim()) { const t = await textPng(d.heading.trim(), 76 * k, true, textW, k); overlays.push({ y: (wide ? 80 : 300) * k, from: 0, to: 3 }); fd.append('files', t.blob, 'h.png'); }
     if (d.caption && d.script.trim()) {
       const caps = splitCaptions(d.script), len = caps.reduce((s, c) => s + c.length + 4, 0), dur = voice ? voice.duration : cut;
       if (caps.length > 110) throw new Error('Lời thoại quá dài để làm phụ đề, hãy rút ngắn hoặc tắt phụ đề');
       let t = 0;
       for (const c of caps) {
-        const s = ((c.length + 4) / len) * dur, img = await textPng(c, 58, false);
-        overlays.push({ y: 1380 - img.height, from: t, to: t + s - 0.01 }); fd.append('files', img.blob, 'c.png'); t += s;
+        const s = ((c.length + 4) / len) * dur, img = await textPng(c, 58 * k, false, textW, k);
+        overlays.push({ y: (wide ? 1020 : 1380) * k - img.height, from: t, to: t + s - 0.01 }); fd.append('files', img.blob, 'c.png'); t += s;
       }
     }
-    fd.append('spec', JSON.stringify({ items: d.items, fit: d.fit, clip_volume: d.clip_volume, music_id: d.music_id, music_volume: d.music_volume, voice_id: d.voice_id, overlays }));
+    if (d.cover.file_id) { overlays.push({ y: 0, from: 0, to: 0.5 }); fd.append('files', await coverBlob(), 'b.jpg'); } // nằm trên cùng, thành khung hình đầu tiên
+    fd.append('spec', JSON.stringify({ ratio: d.ratio, res: d.res, fps: d.fps, items: d.items, fit: d.fit, clip_volume: d.clip_volume, music_id: d.music_id, music_volume: d.music_volume, voice_id: d.voice_id, overlays }));
     const res = await fetch(`/api/studio/projects/${pid}/render`, { method: 'POST', headers: { 'X-AFF': '1' }, body: fd });
     const j = await res.json(); if (!res.ok) throw new Error(j.error);
     followJob(j.job);
@@ -498,10 +570,10 @@ function followJob(job) {
   const box = $({ script: '#st-aijob', voice: '#st-vjob', rewrite: '#st-vjob' }[job?.type] || '#st-job');
   $('#st-job').innerHTML = $('#st-aijob').innerHTML = $('#st-vjob').innerHTML = '';
   st_.busy = job?.state === 'running';
-  for (const id of ['#st-render', '#st-tts', '#ai-write', '#rw-go']) { const b = $(id); if (b) b.disabled = st_.busy; }
+  for (const id of ['#st-render', '#st-tts', '#ai-write', '#rw-go', '#cv-ai']) { const b = $(id); if (b) b.disabled = st_.busy; }
   if (!st_.busy) { box.innerHTML = job?.state === 'failed' ? `<div class="note" style="color:var(--bad)">${esc(job.error)}</div>` : ''; return; }
   const pct = Math.round(job.progress * 100);
-  box.innerHTML = `<div class="row"><b>${{ voice: `Đang tạo giọng đọc… ${pct}%`, script: 'AI đang xem ảnh và viết kịch bản, thường mất khoảng một phút…', rewrite: 'AI đang sửa lời thoại…' }[job.type] || `Đang xuất video… ${pct}%`}</b><button class="btn sm" id="st-cancel">Hủy</button></div>${['script', 'rewrite'].includes(job.type) ? '' : `<div class="hbar"><div style="width:${pct}%"></div></div>`}`;
+  box.innerHTML = `<div class="row"><b>${{ voice: `Đang tạo giọng đọc… ${pct}%`, script: 'AI đang xem ảnh và viết kịch bản, thường mất khoảng một phút…', rewrite: 'AI đang sửa lời thoại…', cover: 'AI đang xem ảnh để chọn bìa…' }[job.type] || `Đang xuất video… ${pct}%`}</b><button class="btn sm" id="st-cancel">Hủy</button></div>${['script', 'rewrite', 'cover'].includes(job.type) ? '' : `<div class="hbar"><div style="width:${pct}%"></div></div>`}`;
   const pid = st_.project.id;
   st_.timer = setTimeout(async () => {
     try {
@@ -513,8 +585,9 @@ function followJob(job) {
         if (j.type === 'voice') { st_.data.voice_id = j.file_id; st_.vclip = await api('/studio/vclip'); saveStudio(); drawStVoice(); toast('Đã có giọng đọc, bấm nghe thử'); }
         else if (j.type === 'script') { gotScript(r.project.script); toast('AI đã xem sản phẩm, chấm ảnh và viết kịch bản'); }
         else if (j.type === 'rewrite') { setScript(j.text); toast('AI đã sửa lời thoại, bạn đọc lại nhé.' + oldVoice()); }
+        else if (j.type === 'cover') { st_.data.cover = j.cover; saveStudio(); drawStCover(); toast('AI đã chọn ảnh bìa'); }
         else toast('Đã xuất video');
-        st_.busy = false; drawStOut();
+        st_.busy = false; drawStOut(); $('#cv-ai').disabled = false;
       }
       followJob(j);
     } catch { st_.timer = setTimeout(() => followJob(job), 2000); }
@@ -557,6 +630,11 @@ function bindStudio() {
     }
     if (t('#rw-go')) return startRewrite().catch((err) => toast(err.message, true));
     if (t('#rw-undo')) { setScript(d.script_prev); return toast('Đã đổi lại lời thoại. Bấm lần nữa để quay về bản kia.' + oldVoice()); }
+    if (t('#cv-ai')) return startCover().catch((err) => toast(err.message, true));
+    if (t('#cv-save')) {
+      try { const a = document.createElement('a'); a.href = URL.createObjectURL(await coverBlob()); a.download = 'anh-bia.jpg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3); } catch { toast('Không tạo được ảnh bìa', true); }
+      return;
+    }
     if (t('#st-render')) return exportStudio();
     if (t('#st-cancel')) return api(`/studio/projects/${st_.project.id}/cancel`, { method: 'POST' }).catch((err) => toast(err.message, true));
     if ((b = t('[data-copy]'))) return copyText(b.dataset.copy);
@@ -593,6 +671,7 @@ function bindStudio() {
     if (el.id === 'rw-wish') { d.rw_wish = v; return saveStudio(); }
     if (el.id === 'ai-wish') { d.ai.wish = v; return saveStudio(); }
     if (el.id === 'ai-notes') { d.ai.notes = v; return saveStudio(); }
+    if (el.id === 'cv-title') { d.cover.title = v; drawCoverView(); return saveStudio(); }
     if (el.id === 'st-heading') { d.heading = v; return saveStudio(); }
     if (el.id === 'st-name') { st_.project.name = v.trim() || 'Sản phẩm mới'; $('#st-title').textContent = st_.project.name; return saveStudio({ name: v }); }
     if (el.id === 'st-price') return saveStudio({ price: v.replace(/\D/g, '') });
@@ -612,6 +691,10 @@ function bindStudio() {
     else if (el.id === 'ai-style') d.ai.style = v;
     else if (el.id === 'st-caption') d.caption = el.checked;
     else if (el.id === 'st-fit') d.fit = v;
+    else if (el.id === 'st-ratio') { d.ratio = v; drawCoverView(); drawStOut(); }
+    else if (el.id === 'st-res') { d.res = Number(v); drawStOut(); }
+    else if (el.id === 'st-fps') d.fps = Number(v);
+    else if (el.id === 'cv-file') { d.cover = { ...d.cover, file_id: Number(v) || null, reason: '' }; drawStCover(); }
     else if (el.id === 'st-cv') d.clip_volume = v === '' ? null : Number(v);
     else if (el.id === 'st-music') d.music_id = Number(v) || null;
     else if (el.id === 'st-mv') d.music_volume = Number(v);

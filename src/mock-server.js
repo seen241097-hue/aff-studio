@@ -177,7 +177,7 @@ const rewriteSample = (prompt) => {
   let t = ''; for (let i = 0; t.length < n - 40; i++) t += s[i % s.length] + ' ';
   return { voice: t + 'Ai thấy hợp thì xem giá trong giỏ nha.' };
 };
-const aiSample = (prompt, images) => (prompt.includes('<loi_thoai>') ? rewriteSample(prompt) : scriptSample(images));
+const aiSample = (prompt, images) => (prompt.includes('làm ảnh bìa') ? { image: images, title: 'Bếp gọn, giấy luôn sẵn', reason: 'Sản phẩm to, nền sạch, ít chữ' } : prompt.includes('<loi_thoai>') ? rewriteSample(prompt) : scriptSample(images));
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);

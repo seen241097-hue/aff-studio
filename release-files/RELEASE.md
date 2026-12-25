@@ -8,6 +8,7 @@ Lần đầu mở, Windows có thể hiện "Windows protected your PC". Bấm *
 
 ## Có gì trong bản này
 
+- **Mới (1.8.0): tùy chọn xuất video và ảnh bìa.** Chọn khổ dọc hoặc ngang, 720p, 1080p hoặc 2K, 24, 30 hoặc 60 khung hình mỗi giây. AI chọn một ảnh sản phẩm làm ảnh bìa kèm chữ lớn, sửa được và lưu riêng được.
 - **Sửa (1.7.1):** mạng chập chờn thì app tự thử lại Gemini tới 3 lần, Gemini trả lời chậm thì chuyển sang bản nhẹ, báo lỗi ghi rõ nguyên nhân.
 - **Mới (1.7.0): AI sửa lời thoại.** Trong phần Lồng tiếng, chọn dài hơn, ngắn hơn, vừa với video hoặc số giây, ghi thêm ý muốn sửa rồi bấm "AI sửa". Có nút lấy lại lời cũ. App đo tốc độ thật của từng giọng Vclip nên ước tính thời lượng sát hơn, và AI viết kịch bản không còn bị ngắn.
 - **Mới (1.6.0): AI tự làm từ link.** Dán link sản phẩm, app mở trang, đọc thông tin và ảnh, rồi AI chấm từng ảnh, viết kịch bản, lời thoại và prompt tạo video cho từng cảnh. Có ô yêu cầu riêng cho AI và nút ghép ảnh theo kịch bản. Trang hỏi đăng nhập hay xác minh thì bạn tự làm một lần.
