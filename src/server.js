@@ -7,6 +7,7 @@ const accountScore = require('./account-score');
 const cfg = require('./config');
 const db = require('./db');
 const { cleanLink } = require('./links');
+const { qrSvg } = require('./qr');
 const tt = require('./tiktok');
 const scheduler = require('./scheduler');
 const { sign, unsign, randomToken } = require('./crypto');
@@ -359,6 +360,9 @@ app.post('/api/posts/:id/cancel', wrap((req, res) => {
 }));
 app.post('/api/posts/:id/cart-done', wrap((req, res) => {
   res.json({ ok: setStatus(Number(req.params.id), ['needs_cart'], 'published') > 0 });
+}));
+app.post('/api/qr', wrap((req, res) => {
+  try { res.json({ svg: qrSvg(req.body.text) }); } catch (e) { res.status(e.httpStatus || 500).json({ error: e.message }); }
 }));
 // Sản phẩm cần gắn: thêm hoặc sửa được cả khi bài đã lên lịch, không phải duyệt lại vì không đổi nội dung gửi TikTok
 app.post('/api/posts/:id/product', wrap((req, res) => {

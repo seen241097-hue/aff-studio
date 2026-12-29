@@ -54,6 +54,8 @@
   2. Kịch bản: ghi điểm nổi bật của sản phẩm, bấm "AI viết kịch bản" (cần
      khóa API Gemini, có bậc miễn phí, hoặc khóa Claude trả phí) hoặc "Dùng chatbot miễn phí" để chép
      yêu cầu sang chatbot rồi dán kết quả về. Đọc lại trước khi dùng.
+     Chọn "Kiểu video", hoặc bấm "Viết 3 kiểu cùng lúc" rồi "Tách thành video
+     riêng". Bấm "Lưu nhân vật" để dùng lại một nhân vật cho cả kênh.
   3. Video: thêm clip, cắt, đổi thứ tự. Hoặc chọn "Làm bằng AIdancing" để
      chép sẵn nội dung, tạo trên web AIdancing rồi đưa video về.
   4. Lồng tiếng: viết lời thoại, bấm "Khóa và giọng Vclip" để dán khóa API và
@@ -64,7 +66,8 @@
      chọn ảnh bìa" nếu muốn có bìa. Xuất video, xem lại rồi bấm "Đưa vào hàng chờ" hoặc "Lưu".
   6. Trong Hàng chờ, dán link sản phẩm và tên thẻ. Khi trạng thái là "Chờ gắn
      giỏ", bấm "Gắn giỏ" để chép nội dung, rồi mở Hộp thư TikTok trên điện
-     thoại, tự gắn sản phẩm và đăng. Muốn có giỏ thì chọn "Gửi vào bản nháp".
+     thoại, tự gắn sản phẩm và đăng. Có mã QR để quét mô tả và link
+     sang điện thoại. Muốn có giỏ thì chọn "Gửi vào bản nháp".
 - Top sản phẩm > Đơn của tôi:
   + Đơn Shopee tự có trong bảng. Đơn TikTok Shop: tải báo cáo đơn affiliate
     trong TikTok Shop (CSV hoặc Excel), bấm "Nhập báo cáo", chọn tài khoản.

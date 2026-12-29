@@ -20,7 +20,7 @@ const bad = (m, s = 400) => Object.assign(new Error(m), { httpStatus: s });
 const { platformOf, cleanLink } = require('./links');
 const wrap = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => {
   console.error('[studio]', e.message);
-  for (const f of [...(req.files || []), req.file].filter(Boolean)) fs.rmSync(f.path, { force: true });
+  for (const f of [...(Array.isArray(req.files) ? req.files : []), req.file].filter(Boolean)) fs.rmSync(f.path, { force: true });
   res.status(e.httpStatus || 500).json({ error: e.message });
 });
 const num = (v, min, max, def) => { const n = Number(v); return v !== '' && v != null && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
@@ -59,22 +59,62 @@ r.get('/vclip', wrap((req, res) => res.json(vclip.settings())));
 r.post('/vclip', wrap(async (req, res) => { await vclip.saveSettings(req.body || {}); res.json(vclip.settings()); }));
 
 // ---------- Kịch bản AI ----------
-r.get('/ai', wrap((req, res) => res.json(ai.settings())));
-r.post('/ai', wrap(async (req, res) => { await ai.saveKey(req.body || {}); res.json(ai.settings()); }));
+const aiInfo = () => ({ ...ai.settings(), formats: ai.formats });
+r.get('/ai', wrap((req, res) => res.json(aiInfo())));
+r.post('/ai', wrap(async (req, res) => { await ai.saveKey(req.body || {}); res.json(aiInfo()); }));
+// Tùy chọn viết kịch bản kèm nhân vật đã lưu
+const aiOpts = (b = {}) => ({ ...b, format: ai.isFormat(b.format) ? b.format : '', character: b.character_id ? db.prepare('SELECT * FROM studio_characters WHERE id=?').get(Number(b.character_id)) : null });
 const aiImages = (pid) => db.prepare(`SELECT id, filename FROM studio_files WHERE project_id=? AND kind='image' ORDER BY id LIMIT ?`).all(pid, ai.MAX_IMAGES).map((f) => ({ id: f.id, path: path.join(dir, f.filename) }));
-r.post('/projects/:id/script-prompt', wrap((req, res) => { const p = project(req.params.id); res.json({ prompt: ai.chatPrompt(p, req.body || {}, aiImages(p.id).length) }); }));
-const saveScript = (pid, s) => db.prepare('UPDATE studio_projects SET script=?, updated_at=? WHERE id=?').run(JSON.stringify(s), Date.now(), pid);
+r.post('/projects/:id/script-prompt', wrap((req, res) => { const p = project(req.params.id); res.json({ prompt: ai.chatPrompt(p, aiOpts(req.body), aiImages(p.id).length) }); }));
+const scriptsOf = (p) => (p.scripts ? JSON.parse(p.scripts) : p.script ? { [JSON.parse(p.script).format || '']: JSON.parse(p.script) } : {});
+// Mỗi kiểu video giữ một kịch bản; bản vừa lưu thành bản đang xem
+function saveScript(pid, s) {
+  const all = { ...scriptsOf(project(pid)), [s.format || '']: s };
+  db.prepare('UPDATE studio_projects SET script=?, scripts=?, updated_at=? WHERE id=?').run(JSON.stringify(s), JSON.stringify(all), Date.now(), pid);
+  return { script: s, scripts: all };
+}
 r.post('/projects/:id/script-paste', wrap((req, res) => {
-  const p = project(req.params.id), script = ai.parse(req.body.text, aiImages(p.id).map((x) => x.id));
-  saveScript(p.id, script);
-  res.json({ script });
+  const p = project(req.params.id), script = ai.parse(req.body.text, aiImages(p.id).map((x) => x.id), aiOpts(req.body));
+  res.json(saveScript(p.id, script));
 }));
+r.post('/projects/:id/script-use', wrap((req, res) => {
+  const p = project(req.params.id), s = scriptsOf(p)[String(req.body.format || '')];
+  if (!s) throw bad('Kịch bản này không còn', 404);
+  res.json(saveScript(p.id, s));
+}));
+// Tách một kịch bản thành video riêng: chép ảnh sản phẩm và kịch bản, giữ nguyên tùy chọn
+r.post('/projects/:id/split', wrap((req, res) => {
+  const p = project(req.params.id), s = scriptsOf(p)[String(req.body.format || '')];
+  if (!s) throw bad('Kịch bản này không còn', 404);
+  const old = JSON.parse(p.data || '{}'), now = Date.now(), copies = [], map = new Map();
+  const list = db.prepare(`SELECT * FROM studio_files WHERE project_id=? AND kind='image' ORDER BY id`).all(p.id).filter((f) => fs.existsSync(path.join(dir, f.filename)));
+  try {
+    for (const f of list) { const name = newName(path.extname(f.filename)); fs.copyFileSync(path.join(dir, f.filename), path.join(dir, name)); copies.push({ f, name }); }
+    const id = db.transaction(() => {
+      const pid = Number(db.prepare('INSERT INTO studio_projects (name, link, platform, price, data, created_at, updated_at) VALUES (?,?,?,?,?,?,?)').run(p.name, p.link, p.platform, p.price, '{}', now, now).lastInsertRowid);
+      for (const { f, name } of copies) {
+        map.set(f.id, Number(db.prepare(`INSERT INTO studio_files (project_id, kind, filename, original_name, size, duration, width, height, has_audio, ai, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+          .run(pid, 'image', name, f.original_name, f.size, f.duration, f.width, f.height, f.has_audio, f.ai, now).lastInsertRowid));
+      }
+      const swap = (x) => ({ ...x, file_id: map.get(x.file_id) || null });
+      const mine = { ...s, images: s.images.map(swap).filter((x) => x.file_id), scenes: s.scenes.map(swap) };
+      const keep = Object.fromEntries(['fit', 'clip_volume', 'music_volume', 'caption', 'ratio', 'res', 'fps', 'speed', 'vclip_voice'].filter((k) => k in old).map((k) => [k, old[k]]));
+      const data = { ...keep, script: s.scenes.map((x) => x.voice).filter(Boolean).join(' '), heading: s.hooks[0] || '', ai: { ...old.ai, format: s.format || '' } };
+      db.prepare('UPDATE studio_projects SET data=?, script=?, scripts=? WHERE id=?').run(JSON.stringify(data), JSON.stringify(mine), JSON.stringify({ [s.format || '']: mine }), pid);
+      return pid;
+    })();
+    res.json({ id });
+  } catch (e) { for (const c of copies) fs.rmSync(path.join(dir, c.name), { force: true }); throw e; }
+}));
+
 r.post('/projects/:id/script', wrap((req, res) => {
-  const p = project(req.params.id), o = req.body || {};
+  const p = project(req.params.id), o = aiOpts(req.body);
+  const kinds = Array.isArray(req.body.formats) ? [...new Set(req.body.formats.map(String))] : [o.format];
+  if (!kinds.length || kinds.length > 3 || kinds.some((k) => k && !ai.isFormat(k))) throw bad('Chọn từ 1 đến 3 kiểu video');
   if (!ai.settings()[o.provider]) throw bad('Chưa có khóa API cho AI đang chọn');
   if (p.name === 'Sản phẩm mới') throw bad('Hãy điền tên sản phẩm trước');
   const images = aiImages(p.id);
-  startJob(p.id, 'script', async (job) => { saveScript(p.id, await ai.write(p, o, images, job)); return null; });
+  startJob(p.id, 'script', async (job) => { await ai.write(p, o, kinds, images, job, (s) => saveScript(p.id, s)); return null; });
   res.json({ job: jobOf(p.id) });
 }));
 
@@ -99,9 +139,48 @@ r.post('/projects/:id/cover', wrap((req, res) => {
   res.json({ job: jobOf(p.id) });
 }));
 
+// ---------- Nhân vật dùng lại ----------
+const SLOTS = ['face', 'body', 'side'];
+const character = (id) => { const c = db.prepare('SELECT * FROM studio_characters WHERE id=?').get(Number(id)); if (!c) throw bad('Nhân vật này không còn', 404); return c; };
+const characters = () => db.prepare('SELECT * FROM studio_characters ORDER BY name').all().map((c) => ({ id: c.id, name: c.name, look: c.look, outfit: c.outfit, updated_at: c.updated_at, images: SLOTS.filter((k) => c[k]) }));
+const charUpload = multer({
+  storage: multer.diskStorage({ destination: dir, filename: (q, f, cb) => cb(null, newName(EXT[f.mimetype])) }), limits: { fileSize: 20e6 },
+  fileFilter: (q, f, cb) => { const ok = /^image\//.test(f.mimetype) && !!EXT[f.mimetype]; if (!ok) q.skippedFile = true; cb(null, ok); },
+}).fields(SLOTS.map((name) => ({ name, maxCount: 1 })));
+r.get('/characters', wrap((req, res) => res.json({ characters: characters() })));
+r.post('/characters', (req, res, next) => charUpload(req, res, (e) => (e ? res.status(400).json({ error: e.code === 'LIMIT_FILE_SIZE' ? 'Ảnh quá lớn, tối đa 20 MB' : 'Không nhận được ảnh' }) : next())), wrap(async (req, res) => {
+  const b = req.body || {}, up = SLOTS.filter((k) => req.files?.[k]).map((k) => [k, req.files[k][0]]), text = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  let id;
+  try {
+    const old = b.id ? character(b.id) : null, name = text(b.name, 40), look = text(b.look, 600), outfit = text(b.outfit, 300);
+    if (req.skippedFile) throw bad('Chỉ nhận ảnh JPG, PNG hoặc WebP');
+    if (!name) throw bad('Hãy đặt tên nhân vật');
+    if (!look) throw bad('Hãy tả ngoại hình nhân vật');
+    for (const [, f] of up) if (!(await ff.probe(f.path)).video) throw bad('Có ảnh không đọc được');
+    const pic = (k) => up.find(([s]) => s === k)?.[1].filename || old?.[k] || null;
+    if (old) db.prepare('UPDATE studio_characters SET name=?, look=?, outfit=?, face=?, body=?, side=?, updated_at=? WHERE id=?').run(name, look, outfit, ...SLOTS.map(pic), Date.now(), old.id);
+    id = old ? old.id : Number(db.prepare('INSERT INTO studio_characters (name, look, outfit, face, body, side, updated_at) VALUES (?,?,?,?,?,?,?)').run(name, look, outfit, ...SLOTS.map(pic), Date.now()).lastInsertRowid);
+    if (old) for (const [k] of up) if (old[k]) fs.rmSync(path.join(dir, old[k]), { force: true });
+  } catch (e) { for (const [, f] of up) fs.rmSync(f.path, { force: true }); throw e; }
+  res.json({ id, characters: characters() });
+}));
+r.get('/characters/:id/:slot', wrap((req, res) => {
+  const c = character(req.params.id), f = SLOTS.includes(req.params.slot) && c[req.params.slot];
+  if (!f || !fs.existsSync(path.join(dir, f))) throw bad('Ảnh không còn', 404);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (!req.query.download) return res.sendFile(path.join(dir, f));
+  res.download(path.join(dir, f), `${c.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'nhan-vat'}-${req.params.slot}${path.extname(f)}`);
+}));
+r.delete('/characters/:id', wrap((req, res) => {
+  const c = character(req.params.id);
+  db.prepare('DELETE FROM studio_characters WHERE id=?').run(c.id);
+  for (const k of SLOTS) if (c[k]) fs.rmSync(path.join(dir, c[k]), { force: true });
+  res.json({ characters: characters() });
+}));
+
 // ---------- Dự án ----------
 r.get('/projects', wrap((req, res) => {
-  res.json({ projects: db.prepare(`SELECT p.id, p.name, p.link, p.platform, p.price, p.updated_at,
+  res.json({ formats: ai.formats, projects: db.prepare(`SELECT p.id, p.name, p.link, p.platform, p.price, p.updated_at, json_extract(p.script, '$.format') format,
     (SELECT id FROM studio_files WHERE project_id=p.id AND kind='image' ORDER BY id LIMIT 1) image_id,
     (SELECT COUNT(*) FROM studio_files WHERE project_id=p.id AND kind='output') outputs
     FROM studio_projects p ORDER BY p.updated_at DESC LIMIT 300`).all() });
@@ -116,7 +195,7 @@ r.post('/projects', wrap((req, res) => {
 }));
 r.get('/projects/:id', wrap((req, res) => {
   const p = project(req.params.id);
-  res.json({ project: { ...p, data: JSON.parse(p.data || '{}'), script: p.script ? JSON.parse(p.script) : null }, files: files(p.id), job: jobOf(p.id) });
+  res.json({ project: { ...p, data: JSON.parse(p.data || '{}'), script: p.script ? JSON.parse(p.script) : null, scripts: scriptsOf(p) }, files: files(p.id), job: jobOf(p.id) });
 }));
 r.put('/projects/:id', wrap((req, res) => {
   const p = project(req.params.id), b = req.body || {};
@@ -212,7 +291,7 @@ r.post('/files/:id/to-queue', wrap((req, res) => {
 // ---------- Việc chạy lâu: mỗi dự án một việc, dựng video lần lượt ----------
 const jobs = new Map();
 let queue = Promise.resolve();
-const jobOf = (pid) => { const j = jobs.get(pid); return j ? { type: j.type, state: j.state, progress: j.progress, error: j.error, file_id: j.file_id, text: j.text, cover: j.cover } : null; };
+const jobOf = (pid) => { const j = jobs.get(pid); return j ? { type: j.type, state: j.state, progress: j.progress, error: j.error, file_id: j.file_id, text: j.text, cover: j.cover, step: j.step } : null; };
 function startJob(pid, type, fn, serial) {
   if (jobs.get(pid)?.state === 'running') throw bad('Đang có việc khác chạy cho video này, hãy chờ xong');
   const job = { type, state: 'running', progress: 0, error: null, file_id: null };

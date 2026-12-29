@@ -1,7 +1,7 @@
 // AFF Studio – Làm video: link sản phẩm → ảnh → dựng video / AIdancing → giọng Vclip → xuất
 'use strict';
 
-const st_ = { id: null, project: null, files: [], data: null, mode: 'edit', vclip: { hasKey: false, voices: [] }, ai: {}, timer: null, save: null, busy: false };
+const st_ = { id: null, project: null, files: [], data: null, mode: 'edit', vclip: { hasKey: false, voices: [] }, ai: {}, chars: [], timer: null, save: null, busy: false };
 const AID = [
   ['264', 'Unbox POV', 'Mở hộp, cầm sản phẩm. Sửa được lời thoại và chọn giọng.'],
   ['209', 'Bán Hàng - Gia Dụng', 'Nhân vật giới thiệu đồ gia dụng, AI tự viết lời.'],
@@ -22,7 +22,7 @@ async function renderStudio() {
   clearTimeout(st_.timer);
   await flushStudio();
   if (st_.id) return renderStudioProject();
-  const { projects } = await api('/studio/projects');
+  const { projects, formats } = await api('/studio/projects');
   view.innerHTML = `
   <div><h1>Làm video</h1><p class="sub">Dán link sản phẩm, lấy ảnh, ghép video, lồng tiếng rồi đưa vào hàng chờ đăng.</p></div>
   <form class="panel row" id="st-new" style="align-items:flex-end">
@@ -32,7 +32,7 @@ async function renderStudio() {
   ${projects.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px">${projects.map((p) => `
     <article class="card" style="display:flex;flex-direction:column;gap:12px"><div class="acc" style="align-items:flex-start">${thumb(p.image_id ? fileUrl(p.image_id) : '', 64)}
       <div style="min-width:0"><b style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(p.name)}</b>
-      <div class="small">${[p.platform === 'tiktok' ? 'TikTok Shop' : p.platform === 'shopee' ? 'Shopee' : '', p.price ? vnd(p.price) : '', p.outputs ? `${p.outputs} video đã xuất` : 'chưa xuất'].filter(Boolean).join(' · ')}</div></div></div>
+      <div class="small">${[p.platform === 'tiktok' ? 'TikTok Shop' : p.platform === 'shopee' ? 'Shopee' : '', p.price ? vnd(p.price) : '', formats.find((x) => x.id === p.format)?.name || '', p.outputs ? `${p.outputs} video đã xuất` : 'chưa xuất'].filter(Boolean).join(' · ')}</div></div></div>
       <div class="row"><button class="btn sm primary" data-open="${p.id}">Mở</button><button class="btn sm" data-delp="${p.id}" aria-label="Xóa ${esc(p.name)}">Xóa</button></div></article>`).join('')}</div>`
     : '<div class="panel empty">Chưa có video nào. Dán link sản phẩm ở trên rồi bấm "AI tự làm từ link".</div>'}`;
   $('#st-new').onsubmit = async (e) => {
@@ -50,7 +50,7 @@ async function renderStudio() {
   };
 }
 
-const ST_DEFAULT = { items: [], fit: 'cover', clip_volume: null, music_volume: 0.15, music_id: null, voice_id: null, script: '', script_prev: '', rw_len: 'longer', rw_wish: '', caption: true, ratio: 'doc', res: 1080, fps: 30, cover: { file_id: null, title: '', reason: '' }, heading: '', speed: 1, vclip_voice: '', ai: { provider: 'gemini', seconds: 20, style: 'daily', notes: '', wish: '', page: '' } };
+const ST_DEFAULT = { items: [], fit: 'cover', clip_volume: null, music_volume: 0.15, music_id: null, voice_id: null, script: '', script_prev: '', rw_len: 'longer', rw_wish: '', caption: true, ratio: 'doc', res: 1080, fps: 30, cover: { file_id: null, title: '', reason: '' }, heading: '', speed: 1, vclip_voice: '', ai: { provider: 'gemini', seconds: 20, style: 'daily', format: '', character_id: null, notes: '', wish: '', page: '' } };
 
 const opts = (list, cur) => list.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('');
 // Kích thước khung hình đang chọn
@@ -60,7 +60,7 @@ async function renderStudioProject() {
   const id = st_.id;
   let r;
   try { r = await api('/studio/projects/' + id); } catch (e) { st_.id = null; toast(e.message, true); return renderStudio(); }
-  [st_.vclip, st_.ai] = await Promise.all([api('/studio/vclip'), api('/studio/ai')]);
+  [st_.vclip, st_.ai, { characters: st_.chars }] = await Promise.all([api('/studio/vclip'), api('/studio/ai'), api('/studio/characters')]);
   st_.project = r.project; st_.files = r.files; st_.data = { ...ST_DEFAULT, items: [], ...r.project.data, cover: { ...ST_DEFAULT.cover, ...r.project.data.cover }, ai: { ...ST_DEFAULT.ai, ...r.project.data.ai } };
   const p = r.project, d = st_.data;
   view.innerHTML = `
@@ -79,8 +79,11 @@ async function renderStudioProject() {
     <div id="ai-page"></div>
     <div class="row" style="align-items:flex-end"><label class="f">AI<select id="ai-who"><option value="gemini" ${d.ai.provider === 'gemini' ? 'selected' : ''}>Gemini (có bậc miễn phí)</option><option value="claude" ${d.ai.provider === 'claude' ? 'selected' : ''}>Claude (trả phí)</option></select></label>
       <label class="f">Độ dài<select id="ai-seconds">${[15, 20, 25, 30, 45, 60].map((x) => `<option value="${x}" ${d.ai.seconds === x ? 'selected' : ''}>${x} giây</option>`).join('')}</select></label>
-      <label class="f">Phong cách<select id="ai-style">${[['daily', 'Đời thường'], ['story', 'Kể chuyện'], ['tips', 'Mẹo vặt'], ['fun', 'Vui nhộn'], ['tet', 'Sắm Tết']].map(([v, l]) => `<option value="${v}" ${d.ai.style === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <button class="btn primary" id="ai-write">AI viết kịch bản</button><button class="btn" id="ai-free">Dùng chatbot miễn phí</button></div>
+      <label class="f">Kiểu video<select id="ai-format">${opts([['', 'Để AI tự chọn'], ...st_.ai.formats.map((x) => [x.id, x.name])], d.ai.format)}</select></label>
+      <label class="f">Giọng văn<select id="ai-style">${[['daily', 'Đời thường'], ['story', 'Kể chuyện'], ['tips', 'Mẹo vặt'], ['fun', 'Vui nhộn'], ['tet', 'Sắm Tết']].map(([v, l]) => `<option value="${v}" ${d.ai.style === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="f">Nhân vật<select id="ai-char"></select></label><button class="btn" id="ch-open">Lưu nhân vật…</button></div>
+    <div id="st-char"></div>
+    <div class="row"><button class="btn primary" id="ai-write">AI viết kịch bản</button><button class="btn" id="ai-three">Viết 3 kiểu cùng lúc</button><button class="btn" id="ai-free">Dùng chatbot miễn phí</button></div>
     <div id="st-aijob" role="status" style="display:flex;flex-direction:column;gap:8px"></div><div id="st-plan"></div></section>
   <section class="panel" style="display:flex;flex-direction:column;gap:16px" aria-labelledby="st-h3"><div class="row" style="justify-content:space-between"><h2 id="st-h3">3. Video</h2>
       <div class="row"><button class="pill" data-stmode="edit">Edit video</button><button class="pill" data-stmode="ai">Làm bằng AIdancing</button></div></div>
@@ -105,7 +108,7 @@ async function renderStudioProject() {
   followJob(r.job);
 }
 
-function drawStudio() { drawStImages(); drawStPlan(); drawStVideo(); drawStVoice(); drawStCover(); drawStOut(); }
+function drawStudio() { drawStChar(); drawStImages(); drawStPlan(); drawStVideo(); drawStVoice(); drawStCover(); drawStOut(); }
 
 function drawStImages() {
   const list = stFiles('image'), marks = new Map((st_.project.script?.images || []).map((x) => [x.file_id, x]));
@@ -122,12 +125,81 @@ function drawStPlan() {
   $('#ai-page').innerHTML = page ? `<details><summary class="small" style="cursor:pointer">Đã đọc thông tin từ trang sản phẩm</summary><pre class="small" style="white-space:pre-wrap;max-height:220px;overflow:auto;margin:8px 0">${esc(page)}</pre><button class="btn sm" id="ai-page-del">Bỏ thông tin này</button></details>` : '';
   if (!s) { $('#st-plan').innerHTML = ''; return; }
   const post = [s.caption, s.hashtags.join(' ')].filter(Boolean).join('\n');
+  const kinds = Object.keys(st_.project.scripts || {}), prompts = s.scenes.some((x) => x.prompt);
   $('#st-plan').innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">
+    ${kinds.length > 1 ? `<div class="row" role="group" aria-label="Kịch bản đã viết">${kinds.map((k) => `<button class="pill ${k === (s.format || '') ? 'on' : ''}" data-kind="${esc(k)}" aria-pressed="${k === (s.format || '')}">${esc(formatName(k))}</button>`).join('')}</div>` : ''}
+    <div class="row"><b>Kịch bản: ${esc(formatName(s.format))}</b>${s.character ? `<span class="tag gray">Nhân vật: ${esc(s.character.name)}</span>` : ''}</div>
     ${s.hooks.length ? `<div style="display:flex;flex-direction:column;gap:8px"><b>Dòng chữ mở đầu</b><div class="row">${s.hooks.map((h, i) => `<button class="pill ${st_.data.heading === h ? 'on' : ''}" data-hook="${i}" aria-pressed="${st_.data.heading === h}">${esc(h)}</button>`).join('')}</div></div>` : ''}
     <div class="tablewrap"><table class="t" style="min-width:640px;white-space:normal"><thead><tr><th scope="col">Cảnh</th><th scope="col">Quay gì</th><th scope="col">Lời thoại</th><th scope="col">Giây</th><th scope="col">Prompt tạo video</th></tr></thead><tbody>
-      ${s.scenes.map((x, i) => `<tr><td>${i + 1}</td><td style="white-space:normal"><div style="display:flex;gap:10px;align-items:flex-start">${stFile(x.file_id) ? thumb(fileUrl(x.file_id), 48) : ''}<span>${esc(x.shot)}</span></div></td><td style="white-space:normal">${esc(x.voice)}</td><td>${x.seconds.toLocaleString('vi-VN')}</td><td>${x.prompt ? `<button class="btn sm" data-copy="${esc(x.prompt)}" title="${esc(x.prompt)}">Chép prompt</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+      ${s.scenes.map((x, i) => `<tr><td>${i + 1}</td><td style="white-space:normal"><div style="display:flex;gap:10px;align-items:flex-start">${stFile(x.file_id) ? thumb(fileUrl(x.file_id), 48) : ''}<span>${esc(x.shot)}</span></div></td><td style="white-space:normal">${esc(x.voice)}</td><td>${x.seconds.toLocaleString('vi-VN')}</td><td>${x.prompt ? `<button class="btn sm" data-copy="${esc(scenePrompt(s, x))}" title="${esc(scenePrompt(s, x))}">Chép prompt</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     ${post ? copyRow('Mô tả', post) : ''}
-    <div class="row"><button class="btn primary" id="ai-use">Dùng lời thoại này</button>${s.scenes.some((x) => stFile(x.file_id)) ? '<button class="btn" id="ai-items">Ghép ảnh theo kịch bản</button>' : ''}<span class="small">AI có thể viết sai chi tiết, bạn đọc lại trước khi dùng.</span></div></div>`;
+    ${prompts ? `<div class="row"><button class="btn sm" data-copy="${esc(fullPrompt(s))}">Chép một prompt cho cả video</button>${kinds.length > 1 ? `<button class="btn sm" id="ai-copyall">Chép prompt của ${kinds.length} kịch bản</button>` : ''}<span class="small">Dán vào Google Flow, AIdancing hoặc AI làm video khác, kèm ảnh sản phẩm${s.character ? ' và ảnh nhân vật' : ''}.</span></div>` : ''}
+    <div class="row"><button class="btn primary" id="ai-use">Dùng lời thoại này</button>${s.scenes.some((x) => stFile(x.file_id)) ? '<button class="btn" id="ai-items">Ghép ảnh theo kịch bản</button>' : ''}${kinds.length > 1 ? '<button class="btn" id="ai-split">Tách thành video riêng</button>' : ''}<span class="small">AI có thể viết sai chi tiết, bạn đọc lại trước khi dùng.</span></div></div>`;
+}
+
+const formatName = (id) => st_.ai.formats.find((x) => x.id === id)?.name || 'AI tự chọn kiểu';
+// Cảnh có người thì ghép thêm phần tả nhân vật, giống hệt nhau ở mọi cảnh để AI giữ một gương mặt
+const charLine = (s) => `The character is ${s.character.text.replace(/[.\s]+$/, '')}. Keep the same face, hair, body and outfit as the character reference image.`;
+const scenePrompt = (s, x) => (s.character && x.person ? `${x.prompt} ${charLine(s)}` : x.prompt);
+function fullPrompt(s) {
+  let t = 0;
+  const list = s.scenes.filter((x) => x.prompt), total = list.reduce((n, x) => n + x.seconds, 0), n1 = (n) => Math.round(n * 10) / 10;
+  return [`One continuous vertical 9:16 video, about ${Math.round(total)} seconds, ${list.length} scenes. Keep the product exactly the same shape, color and label as the product image in every scene. No on-screen text, no captions, no speech.`,
+    ...(s.character && list.some((x) => x.person) ? [charLine(s)] : []),
+    ...list.map((x, i) => `Scene ${i + 1} (${n1(t)}s to ${n1(t += x.seconds)}s): ${x.prompt}`)].join('\n');
+}
+
+// ---------- Nhân vật dùng lại cho nhiều video ----------
+const SLOT = { face: 'Khuôn mặt', body: 'Toàn thân', side: 'Góc nghiêng' };
+const charPic = (c, k) => `/api/studio/characters/${c.id}/${k}?v=${c.updated_at}`;
+const charPics = (c, size) => c.images.map((k) => `<a href="${charPic(c, k)}&download=1" download title="Lưu ảnh ${SLOT[k].toLowerCase()}" aria-label="Lưu ảnh ${SLOT[k].toLowerCase()} của ${esc(c.name)}">${thumb(charPic(c, k), size)}</a>`).join('');
+function drawStChar() {
+  const d = st_.data.ai, c = st_.chars.find((x) => x.id === d.character_id);
+  if (d.character_id && !c) d.character_id = null;
+  $('#ai-char').innerHTML = opts([['', 'Không dùng'], ...st_.chars.map((x) => [x.id, esc(x.name)])], c ? c.id : '');
+  $('#ch-open').textContent = st_.chars.length ? 'Sửa nhân vật…' : 'Lưu nhân vật…';
+  $('#st-char').innerHTML = c ? `<div class="row">${charPics(c, 48)}<span class="small">${esc([c.look, c.outfit].filter(Boolean).join('. '))}${c.images.length ? '. Bấm vào ảnh để lưu về máy, rồi tải lên web làm video cùng ảnh sản phẩm.' : ''}</span></div>` : '';
+}
+function charDialog(cur = st_.chars.find((x) => x.id === st_.data.ai.character_id)) {
+  const c = cur || { name: '', look: '', outfit: '', images: [] };
+  const d = openDialog('Nhân vật của kênh', `${st_.chars.length ? `<div class="row">${st_.chars.map((x) => `<button type="button" class="pill ${x.id === c.id ? 'on' : ''}" data-ch="${x.id}">${esc(x.name)}</button>`).join('')}<button type="button" class="pill ${c.id ? '' : 'on'}" data-ch="">+ Thêm mới</button></div>` : ''}
+    <form id="ch" style="display:flex;flex-direction:column;gap:14px">
+    <label class="f">Tên<input type="text" name="name" maxlength="40" required value="${esc(c.name)}" placeholder="Ví dụ: Bảo Hân"></label>
+    <label class="f">Ngoại hình<textarea name="look" rows="3" maxlength="600" required placeholder="Ví dụ: nữ người Việt khoảng 25 tuổi, mặt trái xoan, tóc đen dài buộc thấp, da sáng, dáng nhỏ">${esc(c.look)}</textarea></label>
+    <label class="f">Trang phục hay mặc<input type="text" name="outfit" maxlength="300" value="${esc(c.outfit)}" placeholder="Ví dụ: áo thun trắng, tạp dề màu be"></label>
+    <div class="row" style="align-items:flex-start">${Object.entries(SLOT).map(([k, l]) => `<label class="f" style="flex:1 1 150px">${l}${c.images.includes(k) ? thumb(charPic(c, k), 72) : ''}<input type="file" name="${k}" accept="image/jpeg,image/png,image/webp" style="max-width:100%;font-weight:400"></label>`).join('')}</div>
+    <p class="small" style="margin:0">Ảnh chỉ lưu trong máy này. Phần chữ tả nhân vật được gửi cho AI viết kịch bản. Chỉ dùng nhân vật AI, ảnh của bạn hoặc người đã đồng ý.</p>
+    <div role="alert" style="color:var(--bad)" hidden></div>
+    <div class="row"><button class="btn primary" type="submit">Lưu</button>${c.id ? '<button class="btn" type="button" id="ch-del">Xóa nhân vật</button>' : ''}</div></form>`, 620);
+  const done = (r, id) => { st_.chars = r.characters; d.close(); if (!$('#ai-char')) return; st_.data.ai.character_id = id; saveStudio(); drawStChar(); };
+  const fail = (m) => { const a = $('[role=alert]', d); a.textContent = m; a.hidden = false; };
+  d.addEventListener('click', (e) => { const b = e.target.closest('[data-ch]'); if (b) { d.close(); charDialog(st_.chars.find((x) => x.id === Number(b.dataset.ch)) || { name: '', look: '', outfit: '', images: [] }); } });
+  $('#ch', d).onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target); if (c.id) fd.append('id', c.id);
+    for (const k of Object.keys(SLOT)) if (!fd.get(k)?.size) fd.delete(k);
+    try {
+      const res = await fetch('/api/studio/characters', { method: 'POST', headers: { 'X-AFF': '1' }, body: fd }), j = await res.json();
+      if (!res.ok) throw new Error(j.error);
+      done(j, j.id); toast('Đã lưu nhân vật');
+    } catch (err) { fail(err.message || 'Không lưu được'); }
+  };
+  if (c.id) $('#ch-del', d).onclick = async () => {
+    if (!confirm(`Xóa nhân vật "${c.name}" và ảnh của nhân vật này? Kịch bản đã viết không bị ảnh hưởng.`)) return;
+    try { done(await api('/studio/characters/' + c.id, { method: 'DELETE' }), null); toast('Đã xóa nhân vật'); } catch (err) { fail(err.message); }
+  };
+}
+
+// Chọn các kiểu để AI viết một lượt
+function threeDialog() {
+  const list = st_.ai.formats, first = st_.data.ai.format || list[0].id, on = new Set([first, ...list.map((x) => x.id).filter((x) => x !== first)].slice(0, 3)), have = st_.project.scripts || {};
+  const d = openDialog('Viết nhiều kiểu từ một sản phẩm', `<form id="th" style="display:flex;flex-direction:column;gap:12px"><p style="margin:0;line-height:1.6">Chọn tối đa 3 kiểu. AI viết từng bản, mỗi bản dùng một lượt${st_.data.ai.provider === 'claude' ? ' và tính tiền riêng' : ''}.</p>
+    ${list.map((x) => `<label class="check"><input type="checkbox" value="${x.id}" ${on.has(x.id) ? 'checked' : ''}>${esc(x.name)}${have[x.id] ? ' <span class="small">(thay bản đang có)</span>' : ''}</label>`).join('')}
+    <div><button class="btn primary" type="submit">AI viết</button></div></form>`, 460);
+  const form = $('#th', d), picked = () => $$('input', form).filter((x) => x.checked).map((x) => x.value);
+  form.onchange = () => { const n = picked().length; $$('input', form).forEach((x) => { x.disabled = !x.checked && n >= 3; }); $('button', form).disabled = !n; };
+  form.onchange();
+  form.onsubmit = (e) => { e.preventDefault(); const kinds = picked(); d.close(); startScript(kinds).catch((err) => toast(err.message, true)); };
 }
 
 // Khóa API của AI viết kịch bản
@@ -154,7 +226,7 @@ function aiKeyDialog() {
 
 // Không cần khóa: chép yêu cầu sang chatbot bất kỳ rồi dán kết quả về
 async function aiFreeDialog() {
-  const pid = st_.project.id;
+  const pid = st_.project.id, pick = { format: st_.data.ai.format, character_id: st_.data.ai.character_id };
   await flushStudio();
   const { prompt } = await api(`/studio/projects/${pid}/script-prompt`, { method: 'POST', body: { ...st_.data.ai, rate: stRate() } });
   const d = openDialog('Dùng chatbot miễn phí', `<form id="af" style="display:flex;flex-direction:column;gap:14px">
@@ -166,8 +238,8 @@ async function aiFreeDialog() {
   $('#af', d).onsubmit = async (e) => {
     e.preventDefault();
     try {
-      const r = await api(`/studio/projects/${pid}/script-paste`, { method: 'POST', body: { text: e.target.text.value } });
-      d.close(); if (st_.project?.id === pid && $('#st-plan')) { gotScript(r.script); toast('Đã có kịch bản'); }
+      const r = await api(`/studio/projects/${pid}/script-paste`, { method: 'POST', body: { ...pick, text: e.target.text.value } });
+      d.close(); if (st_.project?.id === pid && $('#st-plan')) { gotScript(r); toast('Đã có kịch bản'); }
     } catch (err) { toast(err.message, true); }
   };
 }
@@ -181,7 +253,7 @@ function drawStVideo() {
     const name = st_.project.name;
     $('#st-video').innerHTML = `<ol style="margin:0;padding-left:20px;line-height:1.7;display:flex;flex-direction:column;gap:14px">
       <li><b>Chuẩn bị:</b> bấm "Lưu" dưới ảnh sản phẩm đẹp nhất ở mục 1. Lời thoại lấy ở mục 4.
-        <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">${copyRow('Tên', name)}${d.script.trim() ? copyRow('Lời thoại', d.script.trim()) : '<span class="small">Chưa có lời thoại, để AI viết ở mục 2 hoặc tự viết ở mục 4.</span>'}${(st_.project.script?.scenes || []).map((x, i) => (x.prompt ? copyRow('Prompt ' + (i + 1), x.prompt) : '')).join('')}</div></li>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">${copyRow('Tên', name)}${d.script.trim() ? copyRow('Lời thoại', d.script.trim()) : '<span class="small">Chưa có lời thoại, để AI viết ở mục 2 hoặc tự viết ở mục 4.</span>'}${(st_.project.script?.scenes || []).map((x, i) => (x.prompt ? copyRow('Prompt ' + (i + 1), scenePrompt(st_.project.script, x)) : '')).join('')}</div></li>
       <li><b>Mở AIdancing</b> và chọn model:
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:8px">${AID.map(([id, n, t]) => `<a class="mode" style="display:block;text-decoration:none;color:inherit" href="https://aidancing.net/create/general?id=${id}" target="_blank" rel="noopener"><b>${n}</b><br><span class="small">${t}</span></a>`).join('')}</div></li>
       <li><b>Tải video đã tạo về máy</b>, rồi đưa vào đây để ghép:<div style="margin-top:8px"><button class="btn primary" data-up="clip" data-ai="1">Đưa video AI vào</button></div></li></ol>
@@ -330,19 +402,19 @@ async function grabImages() {
 }
 
 // Nhận kịch bản mới: điền sẵn các ô còn trống
-function gotScript(s) {
-  st_.project.script = s;
+function gotScript({ script: s, scripts }) {
+  st_.project.script = s; st_.project.scripts = scripts;
   const d = st_.data, extra = {};
   if (!d.ai.notes.trim() && s.facts?.length) { d.ai.notes = s.facts.join('. '); $('#ai-notes').value = d.ai.notes; }
   if (!st_.project.price && s.price) { st_.project.price = s.price; $('#st-price').value = s.price; extra.price = s.price; }
   saveStudio(extra); drawStImages(); drawStPlan();
 }
 
-async function startScript() {
+async function startScript(formats) {
   const d = st_.data;
   if (!st_.ai[d.ai.provider]) return aiKeyDialog();
   await flushStudio();
-  followJob((await api(`/studio/projects/${st_.project.id}/script`, { method: 'POST', body: { ...d.ai, rate: stRate() } })).job);
+  followJob((await api(`/studio/projects/${st_.project.id}/script`, { method: 'POST', body: { ...d.ai, rate: stRate(), formats } })).job);
 }
 
 // AI sửa lời thoại ở mục 4
@@ -570,10 +642,10 @@ function followJob(job) {
   const box = $({ script: '#st-aijob', voice: '#st-vjob', rewrite: '#st-vjob' }[job?.type] || '#st-job');
   $('#st-job').innerHTML = $('#st-aijob').innerHTML = $('#st-vjob').innerHTML = '';
   st_.busy = job?.state === 'running';
-  for (const id of ['#st-render', '#st-tts', '#ai-write', '#rw-go', '#cv-ai']) { const b = $(id); if (b) b.disabled = st_.busy; }
+  for (const id of ['#st-render', '#st-tts', '#ai-write', '#ai-three', '#rw-go', '#cv-ai']) { const b = $(id); if (b) b.disabled = st_.busy; }
   if (!st_.busy) { box.innerHTML = job?.state === 'failed' ? `<div class="note" style="color:var(--bad)">${esc(job.error)}</div>` : ''; return; }
   const pct = Math.round(job.progress * 100);
-  box.innerHTML = `<div class="row"><b>${{ voice: `Đang tạo giọng đọc… ${pct}%`, script: 'AI đang xem ảnh và viết kịch bản, thường mất khoảng một phút…', rewrite: 'AI đang sửa lời thoại…', cover: 'AI đang xem ảnh để chọn bìa…' }[job.type] || `Đang xuất video… ${pct}%`}</b><button class="btn sm" id="st-cancel">Hủy</button></div>${['script', 'rewrite', 'cover'].includes(job.type) ? '' : `<div class="hbar"><div style="width:${pct}%"></div></div>`}`;
+  box.innerHTML = `<div class="row"><b>${{ voice: `Đang tạo giọng đọc… ${pct}%`, script: `AI đang xem ảnh và viết kịch bản${job.step?.[1] > 1 ? ` ${job.step[0]}/${job.step[1]}` : ''}, thường mất khoảng một phút${job.step?.[1] > 1 ? ' mỗi bản' : ''}…`, rewrite: 'AI đang sửa lời thoại…', cover: 'AI đang xem ảnh để chọn bìa…' }[job.type] || `Đang xuất video… ${pct}%`}</b><button class="btn sm" id="st-cancel">Hủy</button></div>${['script', 'rewrite', 'cover'].includes(job.type) ? '' : `<div class="hbar"><div style="width:${pct}%"></div></div>`}`;
   const pid = st_.project.id;
   st_.timer = setTimeout(async () => {
     try {
@@ -583,12 +655,13 @@ function followJob(job) {
         const r = await api('/studio/projects/' + pid);
         setFiles(r.files);
         if (j.type === 'voice') { st_.data.voice_id = j.file_id; st_.vclip = await api('/studio/vclip'); saveStudio(); drawStVoice(); toast('Đã có giọng đọc, bấm nghe thử'); }
-        else if (j.type === 'script') { gotScript(r.project.script); toast('AI đã xem sản phẩm, chấm ảnh và viết kịch bản'); }
+        else if (j.type === 'script') { gotScript(r.project); toast('AI đã xem sản phẩm, chấm ảnh và viết kịch bản'); }
         else if (j.type === 'rewrite') { setScript(j.text); toast('AI đã sửa lời thoại, bạn đọc lại nhé.' + oldVoice()); }
         else if (j.type === 'cover') { st_.data.cover = j.cover; saveStudio(); drawStCover(); toast('AI đã chọn ảnh bìa'); }
         else toast('Đã xuất video');
         st_.busy = false; drawStOut(); $('#cv-ai').disabled = false;
       }
+      else if (j?.state === 'failed' && j.type === 'script' && j.step?.[0] > 1) gotScript((await api('/studio/projects/' + pid)).project); // các bản viết xong trước khi lỗi vẫn dùng được
       followJob(j);
     } catch { st_.timer = setTimeout(() => followJob(job), 2000); }
   }, 1000);
@@ -614,8 +687,22 @@ function bindStudio() {
     if (t('#ai-free')) return aiFreeDialog().catch((err) => toast(err.message, true));
     if (t('#ai-write')) {
       if (!st_.ai[d.ai.provider]) return aiKeyDialog();
-      if (st_.project.script && !confirm(`Viết kịch bản mới sẽ thay kịch bản đang có${d.ai.provider === 'claude' ? ' và tính tiền thêm một lượt' : ''}. Tiếp tục?`)) return;
+      if (st_.project.scripts?.[d.ai.format] && !confirm(`Viết mới sẽ thay kịch bản "${formatName(d.ai.format)}" đang có${d.ai.provider === 'claude' ? ' và tính tiền thêm một lượt' : ''}. Tiếp tục?`)) return;
       try { await startScript(); } catch (err) { toast(err.message, true); }
+      return;
+    }
+    if (t('#ai-three')) return st_.ai[d.ai.provider] ? threeDialog() : aiKeyDialog();
+    if (t('#ch-open')) return charDialog();
+    if ((b = t('[data-kind]'))) {
+      try { gotScript(await api(`/studio/projects/${st_.project.id}/script-use`, { method: 'POST', body: { format: b.dataset.kind } })); drawStVideo(); } catch (err) { toast(err.message, true); }
+      return;
+    }
+    if (t('#ai-copyall')) return copyText(Object.values(st_.project.scripts).map((x) => `===== ${formatName(x.format)} =====\n${fullPrompt(x)}`).join('\n\n'));
+    if (t('#ai-split')) {
+      const s = st_.project.script;
+      if (st_.busy) return toast('Đang có việc khác chạy, hãy chờ xong', true);
+      if (!confirm(`Tạo một video mới từ kịch bản "${formatName(s.format)}", chép sẵn ảnh sản phẩm và lời thoại? Video này vẫn giữ nguyên.`)) return;
+      try { await flushStudio(); st_.id = (await api(`/studio/projects/${st_.project.id}/split`, { method: 'POST', body: { format: s.format } })).id; await renderStudio(); scrollTo(0, 0); toast('Đã tách thành video riêng'); } catch (err) { toast(err.message, true); }
       return;
     }
     if ((b = t('[data-hook]'))) { d.heading = st_.project.script.hooks[Number(b.dataset.hook)]; $('#st-heading').value = d.heading; saveStudio(); return drawStPlan(); }
@@ -689,6 +776,8 @@ function bindStudio() {
     if (el.id === 'ai-who') d.ai.provider = v;
     else if (el.id === 'ai-seconds') d.ai.seconds = Number(v);
     else if (el.id === 'ai-style') d.ai.style = v;
+    else if (el.id === 'ai-format') d.ai.format = v;
+    else if (el.id === 'ai-char') { d.ai.character_id = Number(v) || null; drawStChar(); }
     else if (el.id === 'st-caption') d.caption = el.checked;
     else if (el.id === 'st-fit') d.fit = v;
     else if (el.id === 'st-ratio') { d.ratio = v; drawCoverView(); drawStOut(); }

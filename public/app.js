@@ -496,7 +496,7 @@ function productDialog(p) {
 }
 
 function cartDialog(p) {
-  openDialog(`Gắn giỏ cho @${p.username || ''}`, `
+  const d = openDialog(`Gắn giỏ cho @${p.username || ''}`, `
     <ol style="margin:0;padding-left:20px;line-height:1.7">
       <li>Mở TikTok trên điện thoại, đúng tài khoản <b>@${esc(p.username || '')}</b>, vào <b>Hộp thư</b>, bấm thông báo video.</li>
       <li>Ở màn hình đăng, bấm <b>Thêm liên kết</b>, chọn <b>Sản phẩm</b>, tìm món bên dưới rồi thêm.</li>
@@ -506,7 +506,18 @@ function cartDialog(p) {
     ${p.product_name ? copyRow('Tên thẻ', p.product_name) : ''}
     ${p.product_link ? copyRow('Link', p.product_link) : '<div class="note">Bài này chưa có link sản phẩm.</div>'}
     ${p.title ? copyRow('Mô tả', p.title) : ''}
-    ${p.product_link ? `<a class="btn" href="${esc(p.product_link)}" target="_blank" rel="noopener">Mở trang sản phẩm</a>` : ''}`);
+    ${p.product_link ? `<a class="btn" href="${esc(p.product_link)}" target="_blank" rel="noopener">Mở trang sản phẩm</a>` : ''}
+    <div data-qr></div>`);
+  const codes = [['Mô tả bài đăng', p.title], ['Link sản phẩm', p.product_link]].filter(([, t]) => t);
+  if (codes.length) qrCodes($('[data-qr]', d), codes);
+}
+// Quét bằng điện thoại để khỏi gõ lại; mã tạo trong máy, không gửi nội dung ra ngoài
+async function qrCodes(box, codes) {
+  const list = await Promise.all(codes.map(([label, text]) => api('/qr', { method: 'POST', body: { text } }).then((r) => [label, r.svg], (e) => [label, null, e.message])));
+  box.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px"><b>Quét để đưa sang điện thoại</b><div style="display:flex;flex-wrap:wrap;gap:16px">${list.map(([label, svg, err]) => `<figure style="margin:0;flex:1 1 220px;max-width:300px">
+      ${svg ? `<img src="data:image/svg+xml;utf8,${encodeURIComponent(svg)}" alt="Mã QR ${label.toLowerCase()}" style="width:100%;display:block;border-radius:10px">` : `<div class="note">${esc(err)}. Hãy dùng nút Sao chép.</div>`}
+      <figcaption class="small" style="margin-top:6px;text-align:center">${label}</figcaption></figure>`).join('')}</div>
+    <span class="small">Dùng camera điện thoại. Camera không chép được chữ thì thử quét bằng Zalo.</span></div>`;
 }
 
 async function drawQueue() {

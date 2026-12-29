@@ -236,7 +236,8 @@ CREATE TABLE IF NOT EXISTS studio_projects (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL, link TEXT, platform TEXT, price REAL,
   data TEXT NOT NULL DEFAULT '{}',   -- JSON: danh sách đoạn, lời thoại, tùy chọn
-  script TEXT,                       -- JSON: kịch bản AI gần nhất
+  script TEXT,                       -- JSON: kịch bản đang xem
+  scripts TEXT,                      -- JSON: { kiểu video: kịch bản }, mỗi kiểu giữ một bản mới nhất
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS studio_files (
@@ -248,6 +249,12 @@ CREATE TABLE IF NOT EXISTS studio_files (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_studio_files ON studio_files(project_id, kind);
+CREATE TABLE IF NOT EXISTS studio_characters (  -- nhân vật dùng lại cho nhiều video
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL, look TEXT NOT NULL, outfit TEXT NOT NULL DEFAULT '',
+  face TEXT, body TEXT, side TEXT,    -- tên file ảnh trong data/studio
+  updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 `);
 
@@ -256,5 +263,6 @@ const cols = db.prepare('PRAGMA table_info(oauth_states)').all().map((c) => c.na
 if (!cols.includes('verifier')) db.exec('ALTER TABLE oauth_states ADD COLUMN verifier TEXT');
 const postCols = db.prepare('PRAGMA table_info(posts)').all().map((c) => c.name);
 for (const c of ['product_link', 'product_name']) if (!postCols.includes(c)) db.exec(`ALTER TABLE posts ADD COLUMN ${c} TEXT`);
+if (!db.prepare('PRAGMA table_info(studio_projects)').all().some((c) => c.name === 'scripts')) db.exec('ALTER TABLE studio_projects ADD COLUMN scripts TEXT');
 
 module.exports = db;

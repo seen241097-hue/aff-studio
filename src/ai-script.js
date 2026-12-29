@@ -100,6 +100,15 @@ const STYLES = {
   daily: 'Đời thường, như kể cho bạn thân nghe', story: 'Kể chuyện, một tình huống nhỏ trong nhà rồi tới sản phẩm',
   tips: 'Mẹo vặt, hướng dẫn cách dùng', fun: 'Vui nhộn, dí dỏm', tet: 'Không khí dọn nhà, sắm Tết',
 };
+// Kiểu video: mỗi kiểu có trình tự cảnh và cách mở đầu riêng để các video không giống nhau
+const FORMATS = {
+  problem: ['Giải quyết rắc rối', 'Mở đầu bằng đúng một rắc rối quen thuộc trong nhà, quay rõ cảnh bất tiện đó. Cảnh giữa đưa sản phẩm vào và cho thấy nó được dùng thế nào. Không dựng cảnh kết quả thần kỳ hay so sánh trước và sau.'],
+  unbox: ['Mở hộp', 'Mở đầu bằng gói hàng trên bàn hoặc bàn tay đang mở. Lần lượt lấy sản phẩm ra, cho thấy từng món bên trong, quay gần nhãn và chi tiết. Chỉ kể những món có ghi trong thông tin sản phẩm.'],
+  review: ['Giới thiệu trên tay', 'Người dẫn cầm sản phẩm trước máy, nói hai hoặc ba điểm đáng chú ý, mỗi điểm một cảnh chỉ tay hoặc xoay sản phẩm. Lời là giới thiệu thông tin, không kể như đã dùng lâu.'],
+  home: ['Đồ gia dụng trong nhà', 'Đặt sản phẩm vào không gian sống thật của nhà Việt: bếp, bàn ăn, phòng khách. Đi theo một việc nhà từ đầu đến cuối, sản phẩm xuất hiện đúng lúc cần.'],
+  closeup: ['Cận cảnh sản phẩm', 'Chủ yếu quay rất gần: bề mặt, đường nét, chi tiết, tay chạm hoặc dùng thử. Mở đầu bằng khung hình gần nhất, đẹp nhất. Ít lời, mỗi cảnh một chi tiết, không cần người lộ mặt.'],
+};
+const formats = Object.entries(FORMATS).map(([id, [name]]) => ({ id, name }));
 const SECONDS = [15, 20, 25, 30, 45, 60];
 
 const SYSTEM = `Bạn viết kịch bản video bán hàng ngắn (dọc 9:16) cho người làm affiliate Việt Nam. Người xem lướt rất nhanh, nên câu đầu phải chạm đúng một rắc rối quen thuộc hoặc cho thấy ngay điều đáng xem.
@@ -115,17 +124,18 @@ const MAX_IMAGES = 8;
 const rateOf = (v) => (Number(v) >= 5 && Number(v) <= 60 ? Number(v) : 21);
 const words = (chars) => Math.round(chars / 4.4); // một tiếng Việt kèm dấu cách dài khoảng 4,4 ký tự
 function request(p, o, count) {
+  const f = FORMATS[o.format], c = o.character;
   const seconds = SECONDS.includes(Number(o.seconds)) ? Number(o.seconds) : 20;
   const notes = String(o.notes || '').trim().slice(0, 1500), wish = String(o.wish || '').trim().slice(0, 1500), page = String(o.page || '').trim().slice(0, 7000);
   return `<san_pham>
 Tên: ${p.name}
 ${p.price ? `Giá tham khảo: ${Math.round(p.price).toLocaleString('vi-VN')} đồng\n` : ''}Ghi chú của người bán: ${notes || 'không có'}
 </san_pham>
-${page ? `\n<noi_dung_trang>\n${page}\n</noi_dung_trang>\nTrang có thể lẫn sản phẩm khác, chỉ lấy thông tin của đúng sản phẩm trên.\n` : ''}${wish ? `\n<yeu_cau_rieng>\n${wish}\n</yeu_cau_rieng>\n` : ''}
+${page ? `\n<noi_dung_trang>\n${page}\n</noi_dung_trang>\nTrang có thể lẫn sản phẩm khác, chỉ lấy thông tin của đúng sản phẩm trên.\n` : ''}${wish ? `\n<yeu_cau_rieng>\n${wish}\n</yeu_cau_rieng>\n` : ''}${c ? `\n<nhan_vat>\nTên: ${c.name}\nNgoại hình: ${c.look}\n${c.outfit ? `Trang phục: ${c.outfit}\n` : ''}</nhan_vat>\nĐây là nhân vật cố định của kênh. Cảnh nào có người thì dùng đúng nhân vật này, và chỉ một người.\n` : ''}
 ${count ? `Có ${count} ảnh gửi kèm, đánh số từ 1 theo thứ tự gửi. Xem kỹ từng ảnh rồi chấm xem ảnh đó hợp làm video dọc đến đâu: rõ nét, thấy sản phẩm, ít chữ quảng cáo, không lẫn sản phẩm khác.` : 'Không có ảnh gửi kèm: images để trống, image của mọi cảnh là 0.'}
 
-Viết một kịch bản dài khoảng ${seconds} giây. Phong cách: ${STYLES[o.style] || STYLES.daily}.
-
+Viết một kịch bản dài khoảng ${seconds} giây. Giọng văn: ${STYLES[o.style] || STYLES.daily}.
+${f ? `\nKiểu video: ${f[0]}. ${f[1]}\n` : ''}
 Tổng lời thoại của các cảnh khoảng ${Math.round(seconds * rateOf(o.rate) * 0.95)} ký tự tính cả dấu cách, tức khoảng ${words(seconds * rateOf(o.rate) * 0.95)} tiếng, vì giọng đọc nhanh cỡ đó. Viết ngắn hơn thì video bị hụt tiếng. Mỗi cảnh dài 2 đến 6 giây, và tổng số giây các cảnh bằng ${seconds}. Lời của cảnh cuối mời xem giỏ hàng, nhẹ nhàng.
 
 Trả về:
@@ -133,8 +143,9 @@ Trả về:
 - price: giá bán hiện tại bằng đồng nếu thấy rõ, không thấy thì 0.
 - images: mỗi ảnh một mục gồm image (số thứ tự), score (0 đến 10), note (một câu ngắn: dùng làm gì hoặc vì sao không nên dùng). Ảnh của sản phẩm khác thì cho 0 điểm.
 - hooks: 3 dòng chữ lớn khác hẳn nhau để hiện ở 3 giây đầu, mỗi dòng tối đa 45 ký tự.
-- scenes: từng cảnh gồm shot (quay gì, một người cầm điện thoại ở nhà quay được, hoặc dùng ảnh nào), voice (lời đọc đúng cảnh đó), seconds (số giây), image (số của ảnh hợp nhất cho cảnh này, không có thì 0), prompt (câu lệnh tiếng Anh cho AI tạo video từ ảnh đó).
-  Mỗi prompt tự đứng một mình được: bối cảnh nhà Việt Nam, chủ thể làm một hành động đơn giản, góc máy và chuyển động máy, ánh sáng, vertical 9:16. Luôn dặn giữ nguyên hình dáng, màu, nhãn của sản phẩm như ảnh, không thêm chữ, không thêm tính năng không có.
+- scenes: từng cảnh gồm shot (quay gì, một người cầm điện thoại ở nhà quay được, hoặc dùng ảnh nào), voice (lời đọc đúng cảnh đó), seconds (số giây), image (số của ảnh hợp nhất cho cảnh này, không có thì 0), person (true nếu cảnh thấy mặt hoặc người, chỉ thấy bàn tay thì false), prompt (câu lệnh tiếng Anh cho AI tạo video từ ảnh đó).
+  Mỗi prompt tự đứng một mình được: bối cảnh nhà Việt Nam, chủ thể làm một hành động đơn giản, góc máy và chuyển động máy, ánh sáng, vertical 9:16. Luôn dặn giữ nguyên hình dáng, màu, nhãn của sản phẩm như ảnh, không thêm chữ, không thêm tính năng không có. ${c ? 'Trong prompt gọi nhân vật là "the character", đừng tả lại ngoại hình vì app tự ghép phần đó.' : 'Không có nhân vật cố định nên ưu tiên chỉ quay bàn tay hoặc sản phẩm.'}
+- character: ${c ? 'dịch ngoại hình và trang phục của nhân vật sang tiếng Anh, một câu, không thêm chi tiết' : 'để trống'}.
 - caption: mô tả bài đăng, 1 đến 2 câu.
 - hashtags: 3 đến 5 hashtag liên quan, viết liền không dấu, có dấu #.`;
 }
@@ -143,15 +154,17 @@ const list = (items) => ({ type: 'array', items });
 const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const str = { type: 'string' };
 const num = { type: 'number' };
-const SCHEMA = obj({ facts: list(str), price: num, images: list(obj({ image: num, score: num, note: str })), hooks: list(str), scenes: list(obj({ shot: str, voice: str, seconds: num, image: num, prompt: str })), caption: str, hashtags: list(str) });
+const bool = { type: 'boolean' };
+const SCHEMA = obj({ facts: list(str), price: num, images: list(obj({ image: num, score: num, note: str })), hooks: list(str), scenes: list(obj({ shot: str, voice: str, seconds: num, image: num, person: bool, prompt: str })), character: str, caption: str, hashtags: list(str) });
 
 const jsonOnly = (sample) => `Chỉ trả lời bằng một khối JSON đúng mẫu này, không viết gì thêm:\n${sample}`;
-const SAMPLE = '{"facts":["",""],"price":0,"images":[{"image":1,"score":8,"note":""}],"hooks":["","",""],"scenes":[{"shot":"","voice":"","seconds":3,"image":1,"prompt":""}],"caption":"","hashtags":["#",""]}';
+const SAMPLE = '{"facts":["",""],"price":0,"images":[{"image":1,"score":8,"note":""}],"hooks":["","",""],"scenes":[{"shot":"","voice":"","seconds":3,"image":1,"person":false,"prompt":""}],"character":"","caption":"","hashtags":["#",""]}';
 const chatPrompt = (p, o, count) => `${SYSTEM}\n\n${request(p, o, count)}\n\n${jsonOnly(SAMPLE)}`;
 
 // Đọc và làm sạch kết quả, dù từ API hay do người dùng dán
 // ids: mã các ảnh đã gửi, đúng thứ tự, để đổi số ảnh thành file
-function parse(text, ids = []) {
+// o: format và character đã chọn lúc tạo, giữ kèm kịch bản
+function parse(text, ids = [], o = {}) {
   const t = String(text || ''), a = t.indexOf('{'), b = t.lastIndexOf('}');
   let j; try { j = JSON.parse(t.slice(a, b + 1)); } catch { throw bad('Không đọc được kịch bản. Hãy chép trọn khối kết quả, từ dấu { đầu tiên đến dấu } cuối cùng.'); }
   const s = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -162,7 +175,9 @@ function parse(text, ids = []) {
     price: price >= 1000 && price <= 1e9 ? price : null,
     images: arr(j.images).map((x) => ({ file_id: fileId(x?.image), score: Math.min(10, Math.max(0, Math.round(Number(x?.score) || 0))), note: s(x?.note, 300) })).filter((x) => x.file_id).slice(0, MAX_IMAGES),
     hooks: arr(j.hooks).map((x) => s(x, 80)).filter(Boolean).slice(0, 5),
-    scenes: arr(j.scenes).slice(0, 30).map((x) => ({ shot: s(x?.shot, 500), voice: s(x?.voice, 1000), seconds: Math.min(30, Math.max(0.5, Number(x?.seconds) || 3)), file_id: fileId(x?.image), prompt: s(x?.prompt, 1500) })).filter((x) => x.shot || x.voice),
+    scenes: arr(j.scenes).slice(0, 30).map((x) => ({ shot: s(x?.shot, 500), voice: s(x?.voice, 1000), seconds: Math.min(30, Math.max(0.5, Number(x?.seconds) || 3)), file_id: fileId(x?.image), person: x?.person === true, prompt: s(x?.prompt, 1500) })).filter((x) => x.shot || x.voice),
+    format: FORMATS[o.format] ? o.format : '',
+    character: o.character ? { id: o.character.id, name: o.character.name, text: s(j.character, 1000) || [o.character.look, o.character.outfit].filter(Boolean).join('. ') } : null,
     caption: s(j.caption, 1500),
     hashtags: arr(j.hashtags).map((x) => s(x, 50).replace(/[\s#]/g, '')).filter(Boolean).slice(0, 8).map((x) => '#' + x),
   };
@@ -242,7 +257,20 @@ async function withPics(who, images, job, go) {
     return await go(pics, ids, ctl.signal);
   } catch (e) { throw explain(e); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
-const write = (p, o, images, job) => withPics(which(o.provider), images, job, async (pics, ids, signal) => parse(await ask(o.provider, request(p, o, pics.length), pics, SCHEMA, SAMPLE, signal), ids));
+// Viết lần lượt từng kiểu; mỗi bản xong thì giao ngay cho save để lỗi giữa chừng không mất bản đã có
+const write = (p, o, kinds, images, job, save) => withPics(which(o.provider), images, job, async (pics, ids, signal) => {
+  for (const [i, format] of kinds.entries()) {
+    const x = { ...o, format };
+    job.step = [i + 1, kinds.length];
+    try {
+      save(parse(await ask(o.provider, request(p, x, pics.length), pics, SCHEMA, SAMPLE, signal), ids, x));
+    } catch (e) {
+      if (!i) throw e;
+      throw bad(`Đã viết được ${i} trên ${kinds.length} kịch bản rồi dừng: ${explain(e).message}`);
+    }
+    if (signal.aborted) throw bad('Đã hủy');
+  }
+});
 
 // ---------- Chọn ảnh bìa ----------
 function coverRequest(p, o, count) {
@@ -268,4 +296,4 @@ const pickCover = (p, o, images, job) => withPics(which(o.provider), images, job
   return { file_id, title: s(j.title, 60), reason: s(j.reason, 300) };
 });
 
-module.exports = { MAX_IMAGES, settings, saveKey, chatPrompt, parse, write, rewrite, pickCover };
+module.exports = { MAX_IMAGES, formats, isFormat: (v) => Object.hasOwn(FORMATS, v), settings, saveKey, chatPrompt, parse, write, rewrite, pickCover };

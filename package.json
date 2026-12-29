@@ -1,6 +1,6 @@
 {
   "name": "aff-studio",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "AFF Studio – quản lý nhiều tài khoản TikTok, lên lịch đăng video và phân tích kết quả qua API chính thức",
   "main": "electron/main.js",
   "private": true,
@@ -20,7 +20,8 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "ffmpeg-static": "5.3.0",
-    "multer": "^1.4.5-lts.1"
+    "multer": "^1.4.5-lts.1",
+    "qrcode-generator": "^2.0.4"
   },
   "author": "AFF Studio",
   "build": {

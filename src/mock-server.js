@@ -164,8 +164,8 @@ function handleShopee(req, res, body) {
   spReply(res, null, [{ message: 'Unsupported query in demo' }]);
 }
 
-const scriptSample = (images) => ({ facts: ['Có móc treo tường', 'Một thùng nhiều gói'], price: 99000, images: Array.from({ length: images }, (_, i) => ({ image: i + 1, score: 9 - i * 3, note: i ? 'Nhiều chữ quảng cáo' : 'Rõ sản phẩm, hợp cảnh mở đầu' })), hooks: ['Bếp hết chỗ để khăn giấy?', 'Treo một phát là gọn', 'Nhà đông khách nhớ xem'], scenes: [
-    { shot: `Quay mặt bếp bừa bộn (bản mẫu, đã nhận ${images} ảnh)`, voice: 'Bếp nhà bạn có hay thiếu chỗ để khăn giấy không?', seconds: 4, image: images ? 1 : 0, prompt: 'A woman in a small Vietnamese kitchen looks at a cluttered counter, slow push-in, soft daylight, vertical 9:16. Keep the product exactly as in the photo, no added text.' },
+const scriptSample = (images, prompt = '') => ({ character: prompt.includes('<nhan_vat>') ? 'Vietnamese woman, 25, long black hair, beige apron' : '', facts: ['Có móc treo tường', 'Một thùng nhiều gói'], price: 99000, images: Array.from({ length: images }, (_, i) => ({ image: i + 1, score: 9 - i * 3, note: i ? 'Nhiều chữ quảng cáo' : 'Rõ sản phẩm, hợp cảnh mở đầu' })), hooks: [prompt.match(/Kiểu video: ([^.]+)\./)?.[1] || 'Bếp hết chỗ để khăn giấy?', 'Treo một phát là gọn', 'Nhà đông khách nhớ xem'], scenes: [
+    { shot: `Quay mặt bếp bừa bộn (bản mẫu, đã nhận ${images} ảnh)`, voice: 'Bếp nhà bạn có hay thiếu chỗ để khăn giấy không?', seconds: 4, image: images ? 1 : 0, person: true, prompt: 'The character in a small Vietnamese kitchen looks at a cluttered counter, slow push-in, soft daylight, vertical 9:16. Keep the product exactly as in the photo, no added text.' },
     { shot: 'Cận cảnh treo sản phẩm lên tường', voice: 'Loại này treo thẳng lên tường, rút một tay là được.', seconds: 5, image: images > 1 ? 2 : 0, prompt: 'Close-up of a hand hanging the product on a wall hook, static camera, vertical 9:16.' },
     { shot: 'Dùng ảnh sản phẩm', voice: 'Ai thấy hợp thì xem giá trong giỏ nha.', seconds: 4, image: images ? 1 : 0, prompt: '' }],
     caption: 'Góc bếp gọn hơn với khăn giấy treo tường.', hashtags: ['#giadung', '#donnhadontet', '#gocbep'] });
@@ -177,7 +177,7 @@ const rewriteSample = (prompt) => {
   let t = ''; for (let i = 0; t.length < n - 40; i++) t += s[i % s.length] + ' ';
   return { voice: t + 'Ai thấy hợp thì xem giá trong giỏ nha.' };
 };
-const aiSample = (prompt, images) => (prompt.includes('làm ảnh bìa') ? { image: images, title: 'Bếp gọn, giấy luôn sẵn', reason: 'Sản phẩm to, nền sạch, ít chữ' } : prompt.includes('<loi_thoai>') ? rewriteSample(prompt) : scriptSample(images));
+const aiSample = (prompt, images) => (prompt.includes('làm ảnh bìa') ? { image: images, title: 'Bếp gọn, giấy luôn sẵn', reason: 'Sản phẩm to, nền sạch, ít chữ' } : prompt.includes('<loi_thoai>') ? rewriteSample(prompt) : scriptSample(images, prompt));
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
@@ -202,8 +202,9 @@ const server = http.createServer(async (req, res) => {
     const key = req.headers['x-goog-api-key'];
     if (req.method === 'POST' && (key === 'matmang' || (key === 'chapchon' && (server.drops = (server.drops || 0) + 1) % 3))) return req.socket.destroy(); // thử mạng rớt
     if (req.method === 'POST' && key === 'trangloi') { res.writeHead(503, { 'Content-Type': 'text/html' }); return res.end('<html>'); }
-    if (!['demo', 'hetluot', 'hetsach', 'matmang', 'chapchon', 'trangloi'].includes(key)) return json(res, 400, { error: { code: 400, message: 'API key not valid.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } });
+    if (!['demo', 'hetluot', 'hetsach', 'matmang', 'chapchon', 'trangloi', 'giuachung'].includes(key)) return json(res, 400, { error: { code: 400, message: 'API key not valid.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } });
     if (req.method === 'GET') return json(res, 200, { models: [] });
+    if (key === 'giuachung' && !p.includes('lite') && (server.writes = (server.writes || 0) + 1) > 1) return json(res, 400, { error: { code: 400, message: 'Lỗi thử giữa chừng' } });
     if (key === 'hetsach' || (key === 'hetluot' && !p.includes('lite'))) return json(res, 429, { error: { code: 429, message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } });
     const parts = JSON.parse(body.toString()).contents[0].parts, images = parts.filter((x) => x.inlineData).length;
     await new Promise((ok) => setTimeout(ok, 700));

@@ -8,6 +8,7 @@ Lần đầu mở, Windows có thể hiện "Windows protected your PC". Bấm *
 
 ## Có gì trong bản này
 
+- **Mới (1.10.0): kiểu video, nhân vật và mã QR.** Chọn kiểu video (giải quyết rắc rối, mở hộp, giới thiệu trên tay, đồ gia dụng trong nhà, cận cảnh) hoặc để AI viết 3 kiểu cùng lúc cho một sản phẩm, rồi tách thành video riêng. Lưu nhân vật của kênh một lần, app tự ghép phần tả nhân vật vào prompt từng cảnh. Chép một prompt cho cả video. Hộp "Gắn giỏ" có mã QR để đưa mô tả và link sang điện thoại.
 - **Mới (1.9.0): link sản phẩm trong Hàng chờ.** Lưu sẵn link và tên thẻ giỏ hàng cho từng bài. Khi video vào Hộp thư TikTok, app hiện thông báo và có nút "Gắn giỏ" để chép tên thẻ, link, mô tả. Bạn vẫn tự gắn và đăng trên điện thoại vì TikTok không cho app gắn sản phẩm. Sửa luôn: các nút "Dời lịch", tạo nhóm và ghi chú sản phẩm không mở được ô nhập trong app Windows.
 - **Mới (1.8.0): tùy chọn xuất video và ảnh bìa.** Chọn khổ dọc hoặc ngang, 720p, 1080p hoặc 2K, 24, 30 hoặc 60 khung hình mỗi giây. AI chọn một ảnh sản phẩm làm ảnh bìa kèm chữ lớn, sửa được và lưu riêng được.
 - **Sửa (1.7.1):** mạng chập chờn thì app tự thử lại Gemini tới 3 lần, Gemini trả lời chậm thì chuyển sang bản nhẹ, báo lỗi ghi rõ nguyên nhân.
